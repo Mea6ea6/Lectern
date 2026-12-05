@@ -138,7 +138,7 @@ const Marks = (function () {
     arr.sort((a, b) => a - b);
     all[k] = arr.length ? { a: arr, t: Date.now() } : { d: 1, t: Date.now() };
     save(); sig = ''; refresh();
-    showToast(at >= 0 ? 'Bookmark removed' : 'Bookmarked page ' + (i + 1));
+    showToast(at >= 0 ? 'Bookmark removed' : 'Bookmarked ' + V.driver.label().replace(/ of \d+$/, '').toLowerCase());
   }
   function jump(dir) {
     if (!usable()) return;

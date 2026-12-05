@@ -58,8 +58,7 @@ async function peekPdf(file) {
   };
 }
 async function peekPptx(file, ratio) {
-  await lib('pptx');
-  const buf = await file.arrayBuffer();
+  const { buf } = await pptxPrepare(file);          // the same repairs as the presentation window
   const W = 1280, H = Math.round(W * (ratio || 9 / 16));
   const host = h('div');
   Object.assign(host.style, { position: 'fixed', left: '-20000px', top: '0', width: W + 'px', height: H + 'px' });

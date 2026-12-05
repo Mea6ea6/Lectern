@@ -36,7 +36,7 @@ class XlsxViewer extends BaseViewer {
     this.show();
   }
 
-  get count() { return this.names.length; }
+  get count() { return this.names ? this.names.length : 0; }        // (0 when the workbook could not be read)
   get index() { return this.cur; }
   inkAnchor() { return this.host; }
   caption(i) { return this.names[i]; }

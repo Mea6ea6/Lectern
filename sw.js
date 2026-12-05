@@ -1,6 +1,6 @@
 /* Lectern service worker — keeps the whole app in the browser, so it opens with no internet at all.
    Generated from sw.template.js by make-sw.py (do not edit sw.js by hand). */
-const CACHE = 'lectern-23e26c5752';
+const CACHE = 'lectern-cd02439231';
 const FILES = [
   "./",
   "Lectern.html",
@@ -29,6 +29,7 @@ const FILES = [
   "app/fonts/inter-latin-wght-normal.woff2",
   "app/lib/UTIF.js",
   "app/lib/docx-preview.min.js",
+  "app/lib/emf-converter.min.js",
   "app/lib/heic2any.min.js",
   "app/lib/jszip.min.js",
   "app/lib/pako_inflate.min.js",
@@ -55,7 +56,11 @@ const FILES = [
   "icons/icon.svg",
   "icons/maskable-512.png",
   "icons/maskable.svg",
+  "tests/build-edge-cases.py",
+  "tests/build-pptx-fixtures.py",
   "tests/build-selftest-data.py",
+  "tests/edge.js",
+  "tests/presenter.js",
   "tests/run.js",
   "tests/fixtures/archive.zip",
   "tests/fixtures/book.epub",
@@ -65,9 +70,12 @@ const FILES = [
   "tests/fixtures/conditional.xlsx",
   "tests/fixtures/data.json",
   "tests/fixtures/empty.pptx",
+  "tests/fixtures/hard-objects.pptx",
   "tests/fixtures/icons-formulas.xlsx",
   "tests/fixtures/page.pdf",
   "tests/fixtures/picture.png",
+  "tests/fixtures/repair-dangling.pptx",
+  "tests/fixtures/repair-ns0.pptx",
   "tests/fixtures/rtf-named-doc.doc",
   "tests/fixtures/shapes-smartart.pptx",
   "tests/fixtures/sheet.ods",
@@ -79,7 +87,14 @@ const FILES = [
   "tests/fixtures/table.doc",
   "tests/fixtures/text.odt",
   "tests/fixtures/text.rtf",
-  "tests/fixtures/tone.wav"
+  "tests/fixtures/tone.mp3",
+  "tests/fixtures/tone.wav",
+  "tests/fixtures/v1.webm",
+  "tests/pptx-fixtures/hard-objects-1-make.py",
+  "tests/pptx-fixtures/hard-objects-2-post.py",
+  "tests/pptx-fixtures/img/s.emf",
+  "tests/pptx-fixtures/img/s.svg",
+  "tests/pptx-fixtures/img/s.wmf"
 ];
 
 self.addEventListener('install', (event) => {

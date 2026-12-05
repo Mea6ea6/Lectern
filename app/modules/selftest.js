@@ -9,6 +9,10 @@ const SELFTEST = (() => {
     ['page.pdf', 'PDF', { sel: 'canvas' }],
     ['shapes-smartart.pptx', 'PowerPoint: shapes, SmartArt', {}],
     ['charts-stock-surface.pptx', 'PowerPoint: stock and surface charts', {}],
+    ['repair-ns0.pptx', 'PowerPoint re-saved with ns0: prefixes', { count: 9 }],
+    ['repair-dangling.pptx', 'PowerPoint listing parts that are not there', { count: 9 }],
+    // slide 1: table in PowerPoint's default style (cells coloured); 4: EMF and WMF pictures; 6: picture linked from another computer (the deck must go on); 8: embedded Excel object
+    ['hard-objects.pptx', 'PowerPoint: EMF/WMF, linked picture, Excel object, table style', { count: 9, at: { 0: { has: 'R4C4', coloured: true }, 3: { imgs: 2 }, 7: { imgs: 1 } } }],
     ['slides.odp', 'OpenDocument presentation', {}],
     ['slides.ppt', 'Old PowerPoint (.ppt)', { has: 'Lectern' }],
     ['charts-shapes.docx', 'Word: charts, shapes', {}],
@@ -83,7 +87,21 @@ const SELFTEST = (() => {
         if (!shown) res.note = 'nothing was drawn';
         else if (want.has && !text.includes(want.has)) res.note = 'the text "' + want.has + '" is missing';
         else if (want.sel && !V.content.querySelector(want.sel)) res.note = 'expected element is missing (' + want.sel + ')';
-        else res.ok = true;
+        else if (want.count && V.driver.count !== want.count) res.note = 'it shows ' + V.driver.count + ' pages, the file has ' + want.count;
+        else {
+          res.ok = true;
+          for (const i of Object.keys(want.at || {})) {          // look at some pages one by one
+            const w = want.at[i];
+            V.driver.goTo(Number(i)); await sleep(500);
+            const box = V.content;
+            const imgs = Array.from(box.querySelectorAll('img')).filter((im) => im.complete && im.naturalWidth > 0).length;
+            const painted = Array.from(box.querySelectorAll('td')).some((td) => { const c = getComputedStyle(td).backgroundColor; return c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent'; });
+            if (w.has && !box.textContent.includes(w.has)) res.note = 'page ' + (Number(i) + 1) + ': the text "' + w.has + '" is missing';
+            else if (w.imgs && imgs < w.imgs) res.note = 'page ' + (Number(i) + 1) + ': ' + imgs + ' of ' + w.imgs + ' pictures were drawn';
+            else if (w.coloured && !painted) res.note = 'page ' + (Number(i) + 1) + ': the table has no colours';
+            if (res.note) { res.ok = false; break; }
+          }
+        }
       }
     } catch (e) { res.note = String(e.message || e).slice(0, 120); }
     try { closeViewer(); } catch (e) { /* ignore */ }

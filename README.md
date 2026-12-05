@@ -212,6 +212,7 @@ Lectern is static: no build step.
 | [SheetJS (@e965/xlsx)](https://www.npmjs.com/package/@e965/xlsx) | Apache-2.0 |
 | [JSZip](https://stuk.github.io/jszip/) | MIT (dual MIT / GPLv3, used under MIT) |
 | [UTIF.js](https://github.com/photopea/UTIF.js) + [pako](https://github.com/nodeca/pako) | MIT (TIFF pictures) |
+| [emf-converter](https://www.npmjs.com/package/emf-converter) | Apache-2.0 (EMF / WMF pictures inside PowerPoint files) |
 | [heic2any](https://github.com/alexcorvi/heic2any) | MIT. The bundle contains [libheif](https://github.com/strukturag/libheif) and libde265, which are LGPL-3.0 (commercial use allowed; the library is a separate, replaceable file `app/lib/heic2any.min.js`) |
 | [Inter](https://rsms.me/inter/) | SIL OFL 1.1 |
 

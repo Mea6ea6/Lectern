@@ -98,7 +98,7 @@ class EpubViewer extends ScrollViewer {
     await this.show(0);
   }
 
-  get count() { return this.book.spine.length; }
+  get count() { return this.book ? this.book.spine.length : 0; }      // (0 while the book is not read yet or could not be read)
   get index() { return this.cur; }
   inkKey() { return 'section' + this.cur; }
   caption(i) { const s = this.book.spine[i]; return s.title || 'Section ' + s.n; }

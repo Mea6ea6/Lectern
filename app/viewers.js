@@ -315,31 +315,173 @@ async function pptxNotes(zip) {
   return notes;
 }
 
+/* ----- PPTX: made ready for the slide library ----- */
+// Some programs (a script that re-saves the file, an export) write the XML with the prefixes ns0:, ns1: … instead of
+// p:, a:, r:. PowerPoint does not mind, but the slide library and our own readers look for "p:sldId" and the like.
+// So the well-known namespaces get their usual prefixes back. Returns true when a part was changed.
+const OOXML_PREFIX = {
+  'http://schemas.openxmlformats.org/presentationml/2006/main': 'p',
+  'http://schemas.openxmlformats.org/drawingml/2006/main': 'a',
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships': 'r',
+  'http://schemas.openxmlformats.org/drawingml/2006/chart': 'c',
+  'http://schemas.openxmlformats.org/drawingml/2006/diagram': 'dgm',
+  'http://schemas.openxmlformats.org/drawingml/2006/picture': 'pic',
+  'http://schemas.openxmlformats.org/wordprocessingml/2006/main': 'w',
+  'http://schemas.openxmlformats.org/spreadsheetml/2006/main': 'x',
+  'http://schemas.openxmlformats.org/package/2006/relationships': '',            // the lists of links and of content types use no prefix at all
+  'http://schemas.openxmlformats.org/package/2006/content-types': '',
+};
+async function ooxmlPrefixes(zip) {
+  let changed = false;
+  for (const f of zip.file(/\.(xml|rels)$/)) {
+    let xml = await f.async('string');
+    const head = xml.slice(0, 4000), declared = [...head.matchAll(/xmlns:(ns\d+)="([^"]+)"/g)];
+    if (!declared.length) continue;
+    let out = xml;
+    for (const [, from, uri] of declared) {
+      const to = OOXML_PREFIX[uri];
+      if (to === undefined || new RegExp(to ? 'xmlns:' + to + '=' : '\\sxmlns="').test(out)) continue;   // not a known one, or the usual prefix is taken
+      out = out.replace(new RegExp('xmlns:' + from + '=', 'g'), to ? 'xmlns:' + to + '=' : 'xmlns=')
+        .replace(new RegExp('(</?)' + from + ':', 'g'), '$1' + (to ? to + ':' : ''))
+        .replace(new RegExp('(\\s)' + from + ':(?=[\\w-]+=)', 'g'), '$1' + (to ? to + ':' : ''));
+    }
+    if (out !== xml) { zip.file(f.name, out); changed = true; }
+  }
+  return changed;
+}
+
+// [Content_Types].xml sometimes lists parts that are not in the file (leftovers of a script: slideMaster2 … 12 of a one-master
+// file). PowerPoint ignores them, the slide library tries to read each one and fails. They are taken out of the list.
+async function ooxmlDanglingParts(zip) {
+  const f = zip.file('[Content_Types].xml');
+  if (!f) return false;
+  const xml = await f.async('string');
+  const out = xml.replace(/<Override\b[^>]*\bPartName="\/([^"]+)"[^>]*\/>/g, (all, part) => (zip.file(part) ? all : ''));
+  if (out === xml) return false;
+  zip.file('[Content_Types].xml', out);
+  return true;
+}
+
+// The file as the slide library should get it, with the slide proportions (16:9, 4:3 …) and the zip (for the notes).
+/* PowerPoint keeps pictures pasted from Excel and Word (tables, charts) as EMF / WMF metafiles, which a browser cannot draw.
+   Each one is turned into a PNG (small library, loaded only when a deck has such a picture) and every reference to it is updated. */
+async function pptxMetafiles(zip) {
+  const names = Object.keys(zip.files).filter((n) => /^ppt\/media\/[^/]+\.(emf|wmf)$/i.test(n));
+  if (!names.length) return false;
+  await lib('emf');
+  const renamed = new Map();
+  for (const n of names) {
+    try {
+      const png = await EmfConverter.toPng(await zip.file(n).async('arraybuffer'), 1600);
+      if (!png) continue;
+      const to = 'ppt/media/image-metafile-' + (renamed.size + 1) + '.png';       // the viewer library only reads files called ppt/media/image…
+      zip.file(to, png.split(',')[1], { base64: true });
+      zip.remove(n);
+      renamed.set(n.split('/').pop(), to.split('/').pop());
+    } catch (err) { console.warn('Metafile picture skipped', n, err); }
+  }
+  if (!renamed.size) return false;
+  for (const n of Object.keys(zip.files).filter((x) => x.endsWith('.rels'))) {
+    let xml = await zip.file(n).async('string'), changed = false;
+    for (const [from, to] of renamed) { const next = xml.split('/' + from + '"').join('/' + to + '"'); if (next !== xml) { xml = next; changed = true; } }
+    if (changed) zip.file(n, xml);
+  }
+  return true;
+}
+
+/* A table pasted from Excel often sits in the slide as an embedded Excel object: the slide only keeps a picture of it. The viewer library shows nothing for
+   such an object, so the picture is put on the slide as an ordinary picture (same place, same size). */
+async function pptxOleObjects(zip) {
+  let changed = false;
+  const NS_P = 'http://schemas.openxmlformats.org/presentationml/2006/main', NS_A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+  for (const n of Object.keys(zip.files).filter((x) => /^ppt\/slides\/slide\d+\.xml$/.test(x))) {
+    const xml = await zip.file(n).async('string');
+    if (!xml.includes('presentationml/2006/ole')) continue;
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) continue;
+    let done = false;
+    for (const gd of Array.from(doc.getElementsByTagNameNS(NS_A, 'graphicData'))) {
+      if (!/presentationml\/2006\/ole$/.test(gd.getAttribute('uri') || '')) continue;
+      const frame = gd.parentNode.parentNode;                                          // p:graphicFrame
+      let box = frame; while (box.parentNode && box.parentNode.localName === 'Choice' || (box.parentNode && box.parentNode.localName === 'Fallback')) box = box.parentNode.parentNode;   // the whole mc:AlternateContent
+      const root = box.localName === 'AlternateContent' ? box : frame;
+      const pic = root.getElementsByTagNameNS(NS_P, 'pic')[0];
+      const xfrm = frame.getElementsByTagNameNS(NS_P, 'xfrm')[0] || (pic && pic.getElementsByTagNameNS(NS_A, 'xfrm')[0]);
+      const blip = pic && pic.getElementsByTagNameNS(NS_A, 'blip')[0];
+      if (!blip || !xfrm) continue;
+      const embed = blip.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed') || blip.getAttribute('r:embed');
+      if (!embed) continue;
+      const off = xfrm.getElementsByTagNameNS(NS_A, 'off')[0], ext = xfrm.getElementsByTagNameNS(NS_A, 'ext')[0];
+      if (!off || !ext) continue;
+      const out = new DOMParser().parseFromString('<p:pic xmlns:p="' + NS_P + '" xmlns:a="' + NS_A + '" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:nvPicPr><p:cNvPr id="' + (9000 + (Math.random() * 900 | 0)) + '" name="Embedded object"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="' + embed + '"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="' + off.getAttribute('x') + '" y="' + off.getAttribute('y') + '"/><a:ext cx="' + ext.getAttribute('cx') + '" cy="' + ext.getAttribute('cy') + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>', 'application/xml').documentElement;
+      root.parentNode.replaceChild(doc.importNode(out, true), root);
+      done = true;
+    }
+    if (done) { zip.file(n, new XMLSerializer().serializeToString(doc)); changed = true; }
+  }
+  return changed;
+}
+
+/* PowerPoint's default table look ("Medium Style 2 – Accent 1") is built into PowerPoint, so a deck made by other programs may use it without describing it.
+   When the file does not describe it, the description is added, so the table gets its header colour, stripes and white lines. */
+const TABLE_STYLE_DEFAULT = '{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}';
+async function pptxTableStyle(zip) {
+  let used = false;
+  for (const n of Object.keys(zip.files).filter((x) => /^ppt\/slides\/slide\d+\.xml$/.test(x))) { if ((await zip.file(n).async('string')).includes(TABLE_STYLE_DEFAULT)) { used = true; break; } }
+  if (!used) return false;
+  const path = 'ppt/tableStyles.xml', f = zip.file(path);
+  if (!f) return false;
+  let xml = await f.async('string');
+  if (xml.includes('styleId="' + TABLE_STYLE_DEFAULT + '"')) return false;          // (the id also appears in def="…", which only names the default)
+  const clr = (v, t) => '<a:solidFill><a:schemeClr val="' + v + '">' + (t ? '<a:tint val="' + t + '"/>' : '') + '</a:schemeClr></a:solidFill>';
+  const line = (w) => '<a:ln w="' + w + '" cmpd="sng">' + clr('lt1') + '</a:ln>';
+  const txt = (b, c) => '<a:tcTxStyle' + (b ? ' b="on"' : '') + '><a:fontRef idx="minor"><a:prstClr val="black"/></a:fontRef><a:schemeClr val="' + c + '"/></a:tcTxStyle>';
+  const band = '<a:tcStyle><a:tcBdr/><a:fill>' + clr('accent1', 40000) + '</a:fill></a:tcStyle>';
+  const strong = (edge) => txt(true, 'lt1') + '<a:tcStyle><a:tcBdr>' + (edge ? '<a:' + edge[0] + '>' + line(38100) + '</a:' + edge[0] + '>' : '') + '</a:tcBdr><a:fill>' + clr('accent1') + '</a:fill></a:tcStyle>';
+  const style = '<a:tblStyle styleId="' + TABLE_STYLE_DEFAULT + '" styleName="Medium Style 2 - Accent 1"><a:wholeTbl>' + txt(false, 'dk1') + '<a:tcStyle><a:tcBdr>' +
+    ['left', 'right', 'top', 'bottom', 'insideH', 'insideV'].map((e) => '<a:' + e + '>' + line(12700) + '</a:' + e + '>').join('') +
+    '</a:tcBdr><a:fill>' + clr('accent1', 20000) + '</a:fill></a:tcStyle></a:wholeTbl><a:band1H>' + band + '</a:band1H><a:band2H><a:tcStyle><a:tcBdr/></a:tcStyle></a:band2H><a:band1V>' + band + '</a:band1V><a:band2V><a:tcStyle><a:tcBdr/></a:tcStyle></a:band2V><a:lastCol>' + strong() + '</a:lastCol><a:firstCol>' + strong() + '</a:firstCol><a:lastRow>' + strong(['top']) + '</a:lastRow><a:firstRow>' + strong(['bottom']) + '</a:firstRow></a:tblStyle>';
+  if (/<a:tblStyleLst[^>]*\/>/.test(xml)) xml = xml.replace(/<a:tblStyleLst([^>]*)\/>/, '<a:tblStyleLst$1>' + style + '</a:tblStyleLst>');
+  else if (xml.includes('</a:tblStyleLst>')) xml = xml.replace('</a:tblStyleLst>', style + '</a:tblStyleLst>');
+  else return false;
+  zip.file(path, xml);
+  return true;
+}
+
+async function pptxPrepare(file) {
+  await lib('pptx');
+  let buf = await file.arrayBuffer(), ratio = 9 / 16, zip = null, slides = 0;
+  try {
+    zip = await JSZip.loadAsync(buf);
+    let edited = await ooxmlPrefixes(zip);
+    if (await ooxmlDanglingParts(zip)) edited = true;
+    const xml = await zip.file('ppt/presentation.xml').async('string');
+    const cx = xml.match(/<p:sldSz[^>]*\scx="(\d+)"/);
+    const cy = xml.match(/<p:sldSz[^>]*\scy="(\d+)"/);
+    if (cx && cy) ratio = Number(cy[1]) / Number(cx[1]);
+    slides = (xml.match(/<p:sldId\s/g) || []).length;       // how many slides the file says it has (to notice if the viewer library lost some)
+    if (await pptxThemeBackgrounds(zip)) edited = true;
+    try { if (await pptxOleObjects(zip)) edited = true; if (await pptxTableStyle(zip)) edited = true; } catch (err) { console.warn('Objects/table style skipped', err); }
+    try { if (await pptxMetafiles(zip)) edited = true; } catch (err) { console.warn('Metafiles skipped', err); }
+    try { await lib('office'); if (await OFC.pptxDiagrams(zip)) edited = true; if (await OFC.pptxCharts(zip)) edited = true; } catch (err) { console.warn('SmartArt skipped', err); }
+    if (edited) buf = await zip.generateAsync({ type: 'arraybuffer', compression: 'STORE' });
+  } catch (e) { /* assume 16:9, original file */ }
+  return { buf, ratio, zip, slides };
+}
+
 /* ----- PPTX: one slide at a time ----- */
 class PptxViewer extends BoxViewer {
   constructor(...args) { super(...args); this.hasOverview = true; }
 
   async open(file) {
-    await lib('pptx');
-    this.buf = await file.arrayBuffer();
-
-    // Slide proportions (16:9, 4:3 …) from presentation.xml
-    let ratio = 9 / 16, zip = null;
-    try {
-      zip = await JSZip.loadAsync(this.buf);
-      const xml = await zip.file('ppt/presentation.xml').async('string');
-      const cx = xml.match(/<p:sldSz[^>]*\scx="(\d+)"/);
-      const cy = xml.match(/<p:sldSz[^>]*\scy="(\d+)"/);
-      if (cx && cy) ratio = Number(cy[1]) / Number(cx[1]);
-      let edited = await pptxThemeBackgrounds(zip);
-      try { await lib('office'); if (await OFC.pptxDiagrams(zip)) edited = true; if (await OFC.pptxCharts(zip)) edited = true; } catch (err) { console.warn('SmartArt skipped', err); }
-      if (edited) this.buf = await zip.generateAsync({ type: 'arraybuffer', compression: 'STORE' });
-    } catch (e) { /* assume 16:9, original file */ }
+    const { buf, ratio, zip, slides } = await pptxPrepare(file);
+    this.buf = buf;
 
     this.setupBox(1280, Math.round(1280 * ratio));
     this.previewer = pptxPreview.init(this.box, { width: this.W, height: this.H, mode: 'slide' });
     await this.previewer.load(this.buf);
     this.total = this.previewer.slideCount;
+    if (slides > this.total) showToast('Only ' + this.total + ' of ' + slides + ' slides could be shown — the rest are damaged. Open the file in PowerPoint and save it again.', 7000);
     this.notes = zip ? await pptxNotes(zip).catch(() => []) : [];
     this.cur = 0;
     this.show();

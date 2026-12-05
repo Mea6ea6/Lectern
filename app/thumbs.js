@@ -42,6 +42,7 @@ async function runThumbQueue() {
       }
     } catch (err) {
       console.warn('Could not make a thumbnail:', entry.name, err);
+      if (!entry.thumbNode) { entry.thumbNode = h('div', 'thumb-fail'); entry.thumbNode.append(icon('i-info'), h('span', '', 'No preview')); }
     }
     putThumb(entry);
   }

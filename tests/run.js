@@ -30,5 +30,8 @@ const server = http.createServer((req, res) => {
   await browser.close(); server.close();
   const failed = out.failed + errors.length;
   console.log('\n' + (failed ? failed + ' problem(s)' : 'All checks passed'));
-  process.exit(failed ? 1 : 0);
+  if (failed) process.exit(1);
+  if (process.argv.includes('--no-presenter')) process.exit(0);
+  console.log('\nPresenter view (two windows):');          // the second part: tests/presenter.js
+  process.exit(require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'presenter.js')], { stdio: 'inherit' }).status);
 })();

@@ -119,6 +119,7 @@ const LIB_FILES = {
   xlsx: ['xlsx.full.min.js'],
   heic: ['heic2any.min.js'],
   tiff: ['pako_inflate.min.js', 'UTIF.js'],
+  emf:  ['emf-converter.min.js'],                     // Windows metafile pictures (EMF / WMF) inside PowerPoint files
   // Lectern's own code that is only needed sometimes (a name with a "/" is looked up inside app/, not app/lib/)
   odf:     ['jszip.min.js', 'modules/fmt-common.js', 'modules/fmt-odf.js'],
   rtf:     ['modules/fmt-common.js', 'modules/fmt-rtf.js'],
@@ -372,12 +373,19 @@ function makeEntry(file, ext) {
 function addFiles(list, replace) {
   const incoming = [];
   const subs = [];
+  const skipped = [];        // names of files with a type Lectern does not know (told to the person, not dropped silently)
   for (const file of list) {
     const name = file.name;
     if (name.startsWith('~$') || name.startsWith('.')) continue;   // Office temp files
     const ext = getExt(name);
     if (EXT_TO_KIND[ext]) incoming.push(makeEntry(file, ext));
     else if (SUB_EXT.includes(ext)) subs.push(file);
+    else if (!(file._path || file.webkitRelativePath || '').includes('/')) skipped.push(name);   // a file the person picked or dropped by itself (not one found inside a folder)
+  }
+  if (skipped.length) {
+    const clean = (n) => n.replace(/[{}]/g, '');
+    const who = skipped.length <= 2 ? skipped.map(clean).join(', ') : skipped.length + ' files';
+    showToast(who + (skipped.length === 1 ? ' can’t be opened here: Lectern doesn’t know this file type' : ' were not added: Lectern doesn’t know their file types'), 4500);
   }
   state.subs = replace ? subs : state.subs.concat(subs);
 

@@ -2,6 +2,9 @@
 
 `node tests/run.js` serves the app, opens `Lectern.html#selftest` in headless Chromium and fails if any format does not open or a script error appears (`--shots DIR` saves a screenshot). It needs `npm i playwright`.
 
+- `presenter.js` — runs two real windows (presentation + companion) and walks document → video → song → document, a cross on a file, checking that the panel keeps its order, preview and buttons. `run.js` starts it at the end (`--no-presenter` skips it); `node tests/presenter.js` runs it alone.
+- `edge.js` — awkward files one by one (Cyrillic names with spaces, a password PDF, cut-off ZIP/PPTX/DOCX/XLSX/PDF, a 60 000-row XLSX, a PowerPoint with a video, files Lectern does not know). The files are made on the spot by `build-edge-cases.py` (needs qpdf, python-pptx, openpyxl). Not part of `run.js`, because it takes about a minute: `node tests/edge.js`.
+- `build-pptx-fixtures.py` — rebuilds `fixtures/hard-objects.pptx`, `repair-ns0.pptx` and `repair-dangling.pptx` (the sources are in `pptx-fixtures/`).
 - `fixtures/` — one small sample per format (including a damaged and an empty file that must be refused politely).
 - `build-selftest-data.py` — packs the fixtures into `app/modules/selftest-data.js` so the same check works from a flash drive. Run it after changing a fixture.
 - The checks themselves are listed at the top of `app/modules/selftest.js` (what must open and what text or element must appear).
