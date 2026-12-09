@@ -536,7 +536,7 @@ class PptxViewer extends BoxViewer {
 /* ----- Image ----- */
 class ImageViewer extends BoxViewer {
   async open(file) {
-    this.url = URL.createObjectURL(file);
+    this.url = URL.createObjectURL(imageBlob(file));
     const img = new Image();
     img.src = this.url;
     await img.decode();
@@ -830,7 +830,7 @@ class DocxViewer extends ScrollViewer {
 /* ----- Plain text ----- */
 class TextViewer extends ScrollViewer {
   async open(file) {
-    const LIMIT = 2 * 1024 * 1024;                       // show the first 2 MB at most
+    const LIMIT = 1024 * 1024;                           // show the first 1 MB at most (more makes the page heavy: ~100 MB of memory per MB of text)
     const buffer = await file.slice(0, LIMIT).arrayBuffer();
     this.host = h('div', 'text-host');
     const page = h('div', 'text-page');
@@ -839,7 +839,7 @@ class TextViewer extends ScrollViewer {
     page.textContent = shown.text;
     this.host.appendChild(page);
     if (shown.note) this.host.appendChild(h('div', 'text-note', shown.note));
-    else if (file.size > LIMIT) this.host.appendChild(h('div', 'text-note', 'Only the first 2 MB are shown.'));
+    else if (file.size > LIMIT) this.host.appendChild(h('div', 'text-note', 'Only the first 1 MB is shown.'));
     this.put(this.host);
     this.listenScroll();
     this.refit();

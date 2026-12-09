@@ -61,12 +61,6 @@ function linkUi() {
     $('pvState').classList.toggle('off', !st.here);
     $('pvStateText').textContent = st.here ? 'Connected' : 'Not connected';
   }
-  const pill = document.querySelector('#viewer .timer-pill');
-  if (pill) {
-    const away = Link.role !== 'none', home = $('vFull').parentNode;
-    if (away && pill.parentNode !== home) home.insertBefore(pill, $('vFull'));
-    else if (!away && pill.parentNode === home) $('vTitle').parentNode.append(pill);
-  }     // presenting: the timer sits left of Fullscreen
   $('mPresenterText').textContent = presenterOn() ? 'Stop presenter view' : 'Presenter view';
   $('mPresenter').dataset.tip = presenterOn() ? 'Close the second window (P)' : 'Presenter view: a second window (P)';
   syncPresenterItem();

@@ -69,6 +69,7 @@ async function openViewer(entry) {
   try {
     const real = await sniffViewer(entry);                  // a file saved under the wrong extension still opens correctly
     if (real) { entry.viewer = real.viewer; entry.kind = real.kind; }
+    if (entry.size === 0 && entry.viewer !== 'text') throw new Error('empty file');     // explainError() says "This file is empty"
     if (VIEWER_LIB[entry.viewer]) await lib(VIEWER_LIB[entry.viewer]);
     if (token !== V.openToken) return;
     const driver = new VIEWER_CLASSES[entry.viewer](V.content, V.stage, V.view);
@@ -90,7 +91,7 @@ async function openViewer(entry) {
     updateBar();
     if (driver.isMedia && !$('mqMenu').hidden) renderMq();
     if (auto && driver.isMedia) driver.toggle(); else resumeOffer();
-    if (!Resume.open && loadPref('fv-esc', '0') !== '1') { savePref('fv-esc', '1'); showToast('Press {Esc} to go back to your files', 3200); }     // said once, then never again
+    if (!Resume.open && !matchMedia('(pointer: coarse)').matches && loadPref('fv-esc', '0') !== '1') { savePref('fv-esc', '1'); showToast('Press {Esc} to go back to your files', 3200); }     // said once, then never again
   } catch (err) {
     if (token !== V.openToken) return;
     console.error(err);
@@ -511,7 +512,7 @@ function exitFullscreen() {
   const fn = document.exitFullscreen || document.webkitExitFullscreen;
   if (fn) { try { Promise.resolve(fn.call(document)).catch(() => {}); } catch (e) { /* ignore */ } }
 }
-// The whole page in fullscreen (Settings → "Fullscreen window"): no browser bars, on the file list and in the viewer
+// The whole page in fullscreen (Settings → "Hide browser bars"): no browser bars, on the file list and in the viewer
 const pageFull = () => (document.fullscreenElement || document.webkitFullscreenElement) === document.documentElement;
 async function togglePageFullscreen() {
   if (pageFull()) { exitFullscreen(); return; }

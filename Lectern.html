@@ -114,8 +114,11 @@
   <!-- Sticky header: the title bar, the toolbar and the folder path stay together; it slides away when you scroll down and comes back when you scroll up a little -->
   <div class="homebar" id="homebar">
   <header class="topbar">
+    <!-- Statuses on the right, buttons on the left: the same on every screen, so nothing hops from window to window -->
     <div class="brand">
-      <h1>Lectern</h1>
+      <h1 class="sr-only">Lectern</h1>
+      <span class="link-pill off" hidden><i class="dot"></i><span class="lp-text"></span></span>
+      <button class="timer-pill" type="button" title="Timer" aria-label="Timer" hidden><svg class="icon"><use href="#i-timer"/></svg><span class="tp-text"></span></button>
       <p id="status">No files selected</p>
     </div>
     <label class="search" id="searchBox" title="Search by name" hidden>
@@ -123,8 +126,8 @@
       <input id="search" type="search" placeholder="Search by name" autocomplete="off">
     </label>
     <div class="actions">
-      <span class="link-pill off" hidden><i class="dot"></i><span class="lp-text"></span></span>
-      <button class="timer-pill" type="button" title="Timer" aria-label="Timer" hidden><svg class="icon"><use href="#i-timer"/></svg><span class="tp-text"></span></button>
+      
+      
       <div class="anchor">
         <button class="btn btn-icon" id="btnSettings" type="button" title="More" aria-label="More" aria-haspopup="true">
           <svg class="icon"><use href="#i-sliders"/></svg>
@@ -149,8 +152,8 @@
           </button>
           <div class="menu-gap"></div>
           <div class="menu-head">Window</div>
-          <button class="menu-item" id="sFull" type="button" aria-pressed="false" title="Hide the browser's bars (Esc to leave)">
-            <svg class="icon"><use href="#i-full"/></svg><span class="grow">Fullscreen window</span><span class="switch"></span>
+          <button class="menu-item" id="sFull" type="button" aria-pressed="false" title="Hide the browser's address and tab bars (Esc to leave). The file stays as it is">
+            <svg class="icon"><use href="#i-full"/></svg><span class="grow">Hide browser bars</span><span class="switch"></span>
           </button>
           <button class="menu-item" id="sDrive" type="button" aria-pressed="false" title="Save your place, bookmarks, zoom, drawings and settings next to your files, so they travel with the flash drive (Chrome / Edge)">
             <svg class="icon"><use href="#i-folder"/></svg><span class="grow"><span>Keep place on the drive</span><small class="menu-sub" id="sDriveSub" hidden></small></span><span class="switch"></span>
@@ -295,13 +298,12 @@
         <button class="vbtn qpos" id="qPos" type="button" aria-haspopup="true" title="All files of the queue" aria-label="Queue"><svg class="icon"><use href="#i-list"/></svg><b id="qPosText"></b></button>
         <button class="vbtn vbtn-icon" id="qNext" type="button" title="Next file in the queue (] or Shift+→)" aria-label="Next file"><svg class="icon"><use href="#i-next"/></svg></button>
       </div>
-    </div>
-    <div class="vtitle-wrap"><div class="vtitle" id="vTitle"></div><span class="link-pill off" hidden><i class="dot"></i><span class="lp-text"></span></span><button class="timer-pill" type="button" title="Timer" aria-label="Timer" hidden><svg class="icon"><use href="#i-timer"/></svg><span class="tp-text"></span></button></div>
-    <div class="vright">
-    <button class="vbtn vbtn-solid" id="vFull" type="button" title="Fullscreen (F)">
+      <button class="vbtn vbtn-solid" id="vFull" type="button" title="Show the file on the whole screen (F)">
       <svg class="icon"><use id="vFullIcon" href="#i-full"/></svg><span id="vFullText">Fullscreen</span>
     </button>
     </div>
+    <div class="vtitle-wrap"><div class="vtitle" id="vTitle"></div></div>
+    <div class="vright"><span class="link-pill off" hidden><i class="dot"></i><span class="lp-text"></span></span><button class="timer-pill" type="button" title="Timer" aria-label="Timer" hidden><svg class="icon"><use href="#i-timer"/></svg><span class="tp-text"></span></button></div>
   </div>
 
   <div class="stagewrap">
@@ -539,8 +541,8 @@
     </button>
     <div class="menu-gap"></div>
     <div class="menu-head">Window</div>
-    <button class="menu-item" id="mFull" type="button" aria-pressed="false" title="Hide the browser's bars (Esc to leave)">
-      <svg class="icon"><use href="#i-full"/></svg><span class="grow">Fullscreen window</span><span class="switch"></span>
+    <button class="menu-item" id="mFull" type="button" aria-pressed="false" title="Hide the browser's address and tab bars (Esc to leave). The file stays as it is">
+      <svg class="icon"><use href="#i-full"/></svg><span class="grow">Hide browser bars</span><span class="switch"></span>
     </button>
     <button class="menu-item doc-tool" id="mAnim" type="button" aria-pressed="true" title="Pages slide in when you turn them">
       <svg class="icon"><use href="#i-next"/></svg><span class="grow">Page animation</span><span class="switch"></span>

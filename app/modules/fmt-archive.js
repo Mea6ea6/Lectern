@@ -106,7 +106,7 @@ class ZipViewer extends ScrollViewer {
 
 class JsonViewer extends TextViewer {
   format(text, truncated) {
-    if (truncated) return { text, note: 'Only the first 2 MB are shown, as they are in the file.' };
+    if (truncated) return { text, note: 'Only the first 1 MB is shown, as it is in the file.' };
     try { return { text: JSON.stringify(JSON.parse(text), null, 2), note: '' }; }
     catch (e) { return { text, note: 'This file is not valid JSON, so it is shown as it is.' }; }
   }

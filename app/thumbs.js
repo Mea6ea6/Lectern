@@ -35,7 +35,7 @@ async function runThumbQueue() {
       } else switch (entry.kind) {
         case 'pdf':   await thumbPdf(entry); break;
         case 'xlsx':  await thumbXlsx(entry); break;
-        case 'image': thumbImage(entry); break;
+        case 'image': await thumbImage(entry); break;
         case 'text':  await thumbText(entry); break;
         case 'code':  await thumbText(entry); break;
         default:      await thumbOffice(entry);
@@ -115,6 +115,9 @@ async function thumbOffice(entry) {
     return;
   }
 
+  if (entry.kind === 'pptx' && entry.size < 25 * 1024 * 1024) {         // no stored picture (Google Slides, LibreOffice…): draw the real first slide
+    try { if (await thumbPptxSlide(entry)) return; } catch (err) { console.warn('PPTX thumbnail:', err); }
+  }
   if (entry.kind === 'docx' && entry.size < 6 * 1024 * 1024) {          // no stored picture: draw the real first page
     try { if (await thumbDocxPage(entry)) return; } catch (err) { console.warn('DOCX thumbnail:', err); }
   }
@@ -132,6 +135,35 @@ async function thumbOffice(entry) {
   snippet.appendChild(h('b', '', pieces[0]));
   snippet.appendChild(document.createTextNode(pieces.slice(1).join(' ')));
   entry.thumbNode = snippet;
+}
+
+// PPTX without a stored picture: draw slide 1 out of sight, keep a copy that is scaled to the card (same box as a DOCX page)
+async function thumbPptxSlide(entry) {
+  const { buf, ratio } = await pptxPrepare(entry.file);       // the same repairs as the viewer
+  const W = 960, H = Math.round(W * (ratio || 9 / 16));
+  const host = h('div');
+  Object.assign(host.style, { position: 'fixed', left: '-20000px', top: '0', width: W + 'px', height: H + 'px' });
+  document.body.appendChild(host);
+  let pv;
+  try {
+    pv = pptxPreview.init(host, { width: W, height: H, mode: 'slide' });
+    await pv.load(buf);
+    pv.removeCurrentSlide();
+    pv.renderSingleSlide(0);
+    const src = host.querySelector('.pptx-preview-slide-wrapper');
+    if (!src) return false;
+    const clone = src.cloneNode(true);
+    clone.style.cssText += ';position:absolute;left:0;top:0;margin:0';
+    const inner = h('div', 'docx-host');
+    inner.style.cssText = 'width:' + W + 'px;height:' + H + 'px';
+    inner.appendChild(clone);
+    const box = h('div', 'page-thumb');
+    box.dataset.w = W; box.dataset.h = H;
+    box.style.aspectRatio = W + ' / ' + H;
+    box.appendChild(inner);
+    entry.thumbNode = box;
+    return true;
+  } finally { try { if (pv) pv.destroy(); } catch (e) { /* fine */ } host.remove(); }
 }
 
 // DOCX without a stored picture: render the document out of sight and keep a scaled copy of its first page
@@ -187,8 +219,26 @@ async function thumbXlsx(entry) {
 }
 
 // Images: the picture itself
-function thumbImage(entry) {
-  entry.thumbUrl = URL.createObjectURL(entry.file);
+async function thumbImage(entry) {
+  if (entry.size > 1.5 * 1024 * 1024 && !/\.(svg|gif)$/i.test(entry.name)) {      // a big photo as a card picture would be decoded at full size (hundreds of MB): draw a small copy instead
+    try {
+      const bmp = await createImageBitmap(entry.file, { resizeWidth: 480, resizeQuality: 'low' });
+      const canvas = document.createElement('canvas');
+      canvas.width = bmp.width; canvas.height = bmp.height;
+      canvas.getContext('2d').drawImage(bmp, 0, 0);
+      bmp.close && bmp.close();
+      const blob = await new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', 0.8));
+      canvas.width = canvas.height = 0;                                                // let the canvas memory go at once
+      if (blob) {
+        entry.thumbUrl = URL.createObjectURL(blob);
+        const small = new Image();
+        small.src = entry.thumbUrl;
+        entry.thumbNode = small;
+        return;
+      }
+    } catch (e) { /* the browser could not shrink it while decoding: use the picture itself, as before */ }
+  }
+  entry.thumbUrl = URL.createObjectURL(imageBlob(entry.file));
   const img = new Image();
   img.src = entry.thumbUrl;
   entry.thumbNode = img;

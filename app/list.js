@@ -138,7 +138,7 @@ function createRow(entry) {
   const name = h('span', 'row-name');
   name.append(h('b', '', entry.base));
   if (state.query.trim() || !foldersOn()) { const where = whereText(entry, true); if (where) name.append(h('small', '', where)); }
-  row.append(qb, h('span', 'tag tag-' + entry.kind, entry.tag), name, h('span', 'row-date', shortDate(entry.modified)), h('span', 'row-size', formatSize(entry.size)), info);
+  row.append(h('span', 'tag tag-' + entry.kind, entry.tag), name, h('span', 'row-date', shortDate(entry.modified)), h('span', 'row-size', formatSize(entry.size)), qb, info);   // the "+" sits by the info button, so the left edge has no empty slot
   row.onclick = () => { select(entry.id, false); openCard(entry); };
   info.onclick = (e) => { e.stopPropagation(); select(entry.id, false); openInfo(entry); };
   entry.card = row; entry.qMark = undefined; markQueue(entry);
@@ -688,7 +688,7 @@ async function loadDetails(entry) {
       add('Application', xmlTag(app, 'Application'));
 
     } else if (entry.kind === 'image') {
-      const url = URL.createObjectURL(entry.file);
+      const url = URL.createObjectURL(imageBlob(entry.file));
       try {
         const img = new Image();
         img.src = url;

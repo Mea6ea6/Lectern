@@ -149,6 +149,11 @@ function loadScript(file) {
 }
 // One look for "nothing to show / loading / could not open": a centred icon (or spinner), a title, one sentence, optional buttons.
 // opts: { icon: 'i-search', spinner: true, actions: [[label, fn], …] }
+// A picture handed over without a type (some systems do that) is not drawn by the browser when it is an SVG; the type is set from the extension
+function imageBlob(file) {
+  return /\.svg$/i.test(file.name) && file.type !== 'image/svg+xml' ? new Blob([file], { type: 'image/svg+xml' }) : file;
+}
+
 function stateNode(title, text, opts) {
   opts = opts || {};
   const el = h('div', 'state' + (opts.spinner ? ' state-loading' : ''));
