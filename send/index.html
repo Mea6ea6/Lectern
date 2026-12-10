@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<title>Send to the screen</title>
+<!-- The phone's side of "From phone". One page, one screen at a time (data-s on <body>). The board's side is app/modules/phone.js; the messages are described there. -->
+<style>
+@font-face { font-family: Inter; font-weight: 100 900; font-display: swap; src: url(/app/fonts/inter-latin-wght-normal.woff2) format("woff2"); }
+/* Same values as app/style.css (light theme = :root, dark theme = [data-theme="dark"]). If you change a colour there, change it here too (tests/send-parity.js checks it). */
+:root { --bg: #efefef; --surface: #fff; --surface-2: #e7e7e7; --surface-3: #d0d0d0; --ink: #1c1c1c; --ink-soft: #555; --on-ink: #fff; --r-lg: 8px; --r-md: 6px; --title-track: -.02em;
+  --sh-1: 0 1px 2px rgba(0,0,0,.07), 0 2px 8px rgba(0,0,0,.05); --sh-3: 0 4px 10px rgba(0,0,0,.12), 0 16px 40px rgba(0,0,0,.18); }
+@media (prefers-color-scheme: dark) { :root { --bg: #0b0b0b; --surface: #1a1a1a; --surface-2: #262626; --surface-3: #363636; --ink: #f2f2f2; --ink-soft: #b4b4b4; --on-ink: #0b0b0b;
+  --sh-1: 0 1px 2px rgba(0,0,0,.35), 0 2px 8px rgba(0,0,0,.25); --sh-3: 0 4px 10px rgba(0,0,0,.50), 0 16px 40px rgba(0,0,0,.60); } }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); font: 16px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+main { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; max-width: 440px; margin: 0 auto; padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); }
+h1 { margin: 0 0 8px; font-size: 26px; font-weight: 700; letter-spacing: var(--title-track); text-align: center; }
+p { margin: 0 0 18px; color: var(--ink-soft); text-align: center; }
+.screen { display: none; }
+body[data-s="code"] #s-code, body[data-s="connecting"] #s-connecting, body[data-s="ready"] #s-ready, body[data-s="denied"] #s-denied,
+body[data-s="notfound"] #s-notfound, body[data-s="nosupport"] #s-nosupport, body[data-s="neterr"] #s-neterr, body[data-s="closed"] #s-closed, body[data-s="busy"] #s-busy { display: block; }
+.btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 56px; margin-top: 12px; padding: 0 20px; border: 0; border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; box-shadow: var(--sh-1); cursor: pointer; transition: scale .38s cubic-bezier(.22, 1.25, .36, 1); }
+.btn:active { scale: .97; transition-duration: .18s; transition-timing-function: cubic-bezier(.25,.8,.35,1); }
+@media (prefers-reduced-motion: reduce) { .btn { transition-duration: .01ms; } }
+.btn.primary { background: var(--ink); color: var(--on-ink); }
+.btn[disabled] { opacity: .4; pointer-events: none; }
+.btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+input[type=file] { display: none; }
+#codeIn { width: 100%; min-height: 64px; margin-top: 4px; border: 0; border-radius: var(--r-md); background: var(--surface); color: var(--ink); box-shadow: var(--sh-1); font: inherit; font-size: 32px; font-weight: 700; letter-spacing: .12em; text-align: center; font-variant-numeric: tabular-nums; outline: none; }
+.code-big { text-align: center; font-size: 30px; font-weight: 700; letter-spacing: .1em; margin: 6px 0 18px; font-variant-numeric: tabular-nums; }
+.spin { width: 28px; height: 28px; margin: 0 auto 16px; border-radius: 50%; border: 3px solid var(--surface-3); border-top-color: var(--ink); animation: sp .8s linear infinite; }
+@keyframes sp { to { transform: rotate(360deg); } }
+.dot { display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--ink); }
+.status { text-align: center; font-weight: 600; margin: 0 0 18px; color: var(--ink); }
+.hint { font-size: 13px; margin-top: 18px; }
+ul { list-style: none; margin: 18px 0 0; padding: 0; }
+li { margin-bottom: 8px; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface); box-shadow: var(--sh-1); font-size: 14px; }
+li .top { display: flex; gap: 10px; justify-content: space-between; }
+li .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+li .st { color: var(--ink-soft); white-space: nowrap; }
+li .st.bad { color: var(--ink); font-weight: 600; }
+li .bar { height: 5px; margin-top: 8px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+li .bar i { display: block; height: 100%; width: 0; background: var(--ink); transition: width .15s linear; }
+.small { margin-top: 20px; text-align: center; }
+.small button { border: 0; background: none; color: var(--ink-soft); font: inherit; font-size: 14px; padding: 10px 14px; border-radius: var(--r-md); cursor: pointer; }
+</style>
+</head>
+<body data-s="code">
+<main>
+  <!-- Type the number (when the page was opened without the QR code) -->
+  <section class="screen" id="s-code">
+    <h1>Send to the screen</h1>
+    <p>Type the number shown on the classroom screen.</p>
+    <input id="codeIn" inputmode="numeric" pattern="[0-9]*" maxlength="7" autocomplete="off" placeholder="000 000" aria-label="Number from the screen">
+    <button class="btn primary" id="codeGo" type="button" disabled>Connect</button>
+    <p class="hint" id="codeMsg" aria-live="polite"></p>
+  </section>
+
+  <section class="screen" id="s-connecting">
+    <div class="spin"></div>
+    <h1 id="connTitle">Connecting…</h1>
+    <div class="code-big" id="connCode"></div>
+    <p id="connText">Check that the same number is on the screen.</p>
+  </section>
+
+  <!-- Connected: what to send -->
+  <section class="screen" id="s-ready">
+    <p class="status"><span class="dot"></span>Connected to the screen</p>
+    <button class="btn primary" id="pickMedia" type="button"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>Photos and videos</button>
+    <button class="btn" id="pickDocs" type="button"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg>Files</button>
+    <button class="btn" id="pickCam" type="button"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>Take a photo</button>
+    <input type="file" id="inMedia" accept="image/*,video/*" multiple>
+    <input type="file" id="inDocs" multiple>
+    <input type="file" id="inCam" accept="image/*" capture="environment">
+    <p class="hint" id="keepOn" hidden>Keep this screen on while files are sending.</p>
+    <ul id="list"></ul>
+    <p class="hint" id="limits"></p>
+    <div class="small"><button id="leave" type="button">Disconnect</button></div>
+  </section>
+
+  <section class="screen" id="s-denied"><h1>Not allowed</h1><p>The screen did not allow this phone. Ask the teacher to show the number again.</p><button class="btn primary" data-go="code" type="button">Try again</button></section>
+  <section class="screen" id="s-notfound"><h1>Number not found</h1><p>Check the number on the screen. It stops working when the window on the screen is closed.</p><button class="btn primary" data-go="code" type="button">Try again</button></section>
+  <section class="screen" id="s-neterr"><h1>Can’t connect</h1><p>Check that the phone has internet. Some school networks block this; then try mobile data.</p><button class="btn primary" id="retry" type="button">Try again</button></section>
+  <section class="screen" id="s-closed"><h1>Disconnected</h1><p>The window on the screen was closed. Ask for a new number to send more.</p><button class="btn primary" data-go="code" type="button">Enter a new number</button></section>
+  <section class="screen" id="s-nosupport"><h1>Can’t send from this browser</h1><p>This browser cannot connect to the screen. Open this page in a recent Chrome, Safari, Firefox or Edge.</p></section>
+  <section class="screen" id="s-busy"><h1>Screen is busy</h1><p>Another phone is connected right now. Try again in a minute.</p><button class="btn primary" data-go="code" type="button">Try again</button></section>
+</main>
+<script src="/app/lib/peerjs.min.js"></script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const show = (s) => { document.body.dataset.s = s; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const PIECE = 60 * 1024;                            // size of one piece on the wire
+
+let peer = null, conn = null, code = '', limits = { max: 500 * 1024 * 1024, exts: null }, sending = false;
+const waiters = new Map();                          // file id -> function that gets the screen's answer
+
+function peerConfig() {                             // (a test can use its own handshake server: localStorage.lecternPeer)
+  try { const own = JSON.parse(localStorage.getItem('lecternPeer') || 'null'); if (own && own.host) return own; } catch (e) { /* the public service */ }
+  return {};
+}
+const deviceName = () => {
+  const u = navigator.userAgent;
+  return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android phone' : /Windows/.test(u) ? 'Windows computer' : /Mac/.test(u) ? 'Mac' : 'A device';
+};
+const spaced = (c) => c.slice(0, 3) + ' ' + c.slice(3);
+const size = (n) => n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' KB' : n < 1024 ** 3 ? (n / 1024 / 1024).toFixed(n < 1e7 ? 1 : 0) + ' MB' : (n / 1024 ** 3).toFixed(1) + ' GB';
+
+/* ----- The number ----- */
+const input = $('codeIn');
+input.addEventListener('input', () => {
+  const d = input.value.replace(/\D/g, '').slice(0, 6);
+  input.value = d.length > 3 ? d.slice(0, 3) + ' ' + d.slice(3) : d;
+  $('codeGo').disabled = d.length !== 6;
+});
+input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !$('codeGo').disabled) $('codeGo').click(); });
+$('codeGo').onclick = () => connect(input.value.replace(/\D/g, ''));
+document.querySelectorAll('[data-go="code"]').forEach((b) => { b.onclick = () => { leave(); show('code'); input.focus(); }; });
+$('retry').onclick = () => connect(code);
+$('leave').onclick = () => { leave(); show('code'); };
+
+/* ----- Connecting ----- */
+function leave() {
+  try { if (conn && conn.open) conn.close(); } catch (e) { /* gone */ }
+  try { if (peer) peer.destroy(); } catch (e) { /* gone */ }
+  peer = conn = null; sending = false;
+  waiters.forEach((w) => w({ t: 'err', why: 'gone' })); waiters.clear();
+  $('list').replaceChildren();
+}
+
+function connect(c) {
+  leave();
+  code = c;
+  $('connCode').textContent = spaced(code);
+  $('connTitle').textContent = 'Connecting…';
+  $('connText').textContent = 'Check that the same number is on the screen.';
+  show('connecting');
+  peer = new peerjs.Peer(peerConfig());
+  const mine = peer;
+  const fail = (s) => { if (peer === mine) { leave(); show(s); } };
+  const timer = setTimeout(() => fail('neterr'), 20000);
+  peer.on('error', (err) => { clearTimeout(timer); fail(err && err.type === 'peer-unavailable' ? 'notfound' : 'neterr'); });
+  peer.on('open', () => {
+    conn = peer.connect('lectern-' + code, { reliable: true, serialization: 'raw' });
+    conn.on('open', () => {
+      conn.send(JSON.stringify({ t: 'hello', name: deviceName() }));
+      $('connTitle').textContent = 'Waiting for the screen…';
+      $('connText').textContent = 'Someone at the screen needs to allow this phone.';
+    });
+    conn.on('data', (data) => { clearTimeout(timer); onMessage(data); });
+    conn.on('close', () => { clearTimeout(timer); if (peer === mine) { const s = document.body.dataset.s; leave(); show(s === 'ready' || s === 'connecting' ? 'closed' : s); } });
+    conn.on('error', () => { clearTimeout(timer); fail('neterr'); });
+  });
+}
+
+function onMessage(data) {
+  if (typeof data !== 'string') return;
+  let m; try { m = JSON.parse(data); } catch (e) { return; }
+  if (m.t === 'ok') {
+    limits = { max: m.max || limits.max, exts: Array.isArray(m.exts) ? m.exts : null };
+    if (limits.exts) $('inDocs').accept = limits.exts.map((e) => '.' + e).join(',');
+    $('limits').textContent = 'Up to ' + size(limits.max) + ' per file.';
+    show('ready');
+  } else if (m.t === 'no') { leave(); show('denied'); }
+  else if (m.t === 'busy') { leave(); show('busy'); }
+  else if (m.t === 'bye') { leave(); show('closed'); }
+  else if ((m.t === 'ack' || m.t === 'err') && waiters.has(m.id)) { waiters.get(m.id)(m); waiters.delete(m.id); }
+}
+
+/* ----- Sending ----- */
+['Media', 'Docs', 'Cam'].forEach((k) => {
+  $('pick' + k).onclick = () => { $('in' + k).value = ''; $('in' + k).click(); };
+  $('in' + k).onchange = (e) => queue(Array.from(e.target.files));
+});
+
+const todo = [];
+function queue(files) { todo.push(...files); if (!sending) run(); }
+
+let wake = null;                                    // keeps the phone's screen from going dark while sending (a dark screen stops the transfer)
+async function run() {
+  sending = true;
+  $('keepOn').hidden = false;
+  try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) { /* not allowed: the hint above is shown */ }
+  while (todo.length && conn) await sendOne(todo.shift());
+  sending = false;
+  $('keepOn').hidden = true;
+  try { if (wake) await wake.release(); } catch (e) { /* fine */ }
+  wake = null;
+}
+
+function row(name) {
+  const li = document.createElement('li');
+  li.innerHTML = '<div class="top"><span class="nm"></span><span class="st"></span></div><div class="bar"><i></i></div>';
+  li.querySelector('.nm').textContent = name;
+  $('list').prepend(li);
+  return { set(text, bad) { const s = li.querySelector('.st'); s.textContent = text; s.classList.toggle('bad', !!bad); }, bar(f) { li.querySelector('.bar i').style.width = f * 100 + '%'; }, done() { li.querySelector('.bar').remove(); } };
+}
+
+async function sendOne(file) {
+  const r = row(file.name);
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  if (file.size > limits.max) { r.set('Too big', true); r.done(); return; }
+  if (limits.exts && !limits.exts.includes(ext)) { r.set('Can’t be opened on the screen', true); r.done(); return; }
+  const id = Math.random().toString(36).slice(2, 10);
+  const answer = new Promise((ok) => waiters.set(id, ok));
+  try {
+    conn.send(JSON.stringify({ t: 'file', id, name: file.name, size: file.size }));
+    r.set('0%');
+    for (let at = 0; at < file.size; at += PIECE) {
+      while (conn.dataChannel && conn.dataChannel.bufferedAmount > 4 * 1024 * 1024) await sleep(25);       // do not flood the channel
+      conn.send(await file.slice(at, at + PIECE).arrayBuffer());
+      r.bar(at / file.size); r.set(Math.round((at / file.size) * 100) + '%');
+    }
+    conn.send(JSON.stringify({ t: 'end', id }));
+    const m = await answer;
+    r.done();
+    if (m.t === 'ack') r.set('Sent'); else r.set(m.why === 'size' ? 'Too big' : m.why === 'type' ? 'Can’t be opened on the screen' : m.why === 'gone' ? 'Disconnected' : 'Not accepted', true);
+  } catch (e) { waiters.delete(id); r.done(); r.set('Not sent', true); }
+}
+
+/* ----- Start: the QR code puts the number after the # ----- */
+function fromHash() {
+  const d = location.hash.replace(/\D/g, '');
+  if (d.length !== 6) return false;
+  history.replaceState(null, '', location.pathname);       // the number does not stay in the address bar
+  connect(d);
+  return true;
+}
+window.addEventListener('hashchange', fromHash);           // a second scan while the page is already open
+if (typeof RTCPeerConnection === 'undefined') show('nosupport');
+else if (!fromHash()) show('code');
+</script>
+</body>
+</html>

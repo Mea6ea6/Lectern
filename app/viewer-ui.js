@@ -66,6 +66,7 @@ async function openViewer(entry) {
   V.stage.focus();
   updateWakeLock();
 
+  const openedAt = performance.now();
   try {
     const real = await sniffViewer(entry);                  // a file saved under the wrong extension still opens correctly
     if (real) { entry.viewer = real.viewer; entry.kind = real.kind; }
@@ -89,12 +90,14 @@ async function openViewer(entry) {
     showMessage('');
     linkFile();
     updateBar();
+    logOpened(entry, true, performance.now() - openedAt);
     if (driver.isMedia && !$('mqMenu').hidden) renderMq();
     if (auto && driver.isMedia) driver.toggle(); else resumeOffer();
     if (!Resume.open && !matchMedia('(pointer: coarse)').matches && loadPref('fv-esc', '0') !== '1') { savePref('fv-esc', '1'); showToast('Press {Esc} to go back to your files', 3200); }     // said once, then never again
   } catch (err) {
     if (token !== V.openToken) return;
-    console.error(err);
+    console.log(err);                                      // for the developer console; the problem log gets its own line from logOpened
+    logOpened(entry, false, 0, err);
     const [title, details] = explainError(err, entry);
     showMessage(title, details, false, entry.file && entry.size ? [['Save a copy', () => saveCopy(entry)]] : null);
     updateBar();

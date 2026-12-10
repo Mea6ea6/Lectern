@@ -128,6 +128,7 @@ const LIB_FILES = {
   archive: ['jszip.min.js', 'modules/fmt-common.js', 'modules/fmt-archive.js'],
   epub:    ['jszip.min.js', 'modules/fmt-common.js', 'modules/fmt-epub.js'],
   sheets:  ['xlsx.full.min.js', 'modules/fmt-xlsx.js'],
+  phone:   ['peerjs.min.js', 'qrcode.js', 'modules/phone.js'],       // "From phone": files sent from a phone by QR code (WebRTC, the handshake goes through PeerJS Cloud)
   selftest: ['jszip.min.js', 'modules/selftest-data.js', 'modules/selftest.js'],
   legacy:  ['xlsx.full.min.js', 'modules/fmt-common.js', 'modules/fmt-rtf.js', 'modules/legacy.js'],
   ink:     ['modules/ink.js'],
@@ -147,13 +148,13 @@ function loadScript(file) {
   }
   return scriptLoads[file];
 }
-// One look for "nothing to show / loading / could not open": a centred icon (or spinner), a title, one sentence, optional buttons.
-// opts: { icon: 'i-search', spinner: true, actions: [[label, fn], …] }
 // A picture handed over without a type (some systems do that) is not drawn by the browser when it is an SVG; the type is set from the extension
 function imageBlob(file) {
   return /\.svg$/i.test(file.name) && file.type !== 'image/svg+xml' ? new Blob([file], { type: 'image/svg+xml' }) : file;
 }
 
+// One look for "nothing to show / loading / could not open": a centred icon (or spinner), a title, one sentence, optional buttons.
+// opts: { icon: 'i-search', spinner: true, actions: [[label, fn], …] }
 function stateNode(title, text, opts) {
   opts = opts || {};
   const el = h('div', 'state' + (opts.spinner ? ' state-loading' : ''));

@@ -139,6 +139,8 @@ app/
   fonts/  fonts.css     Inter, bundled locally
   lib/                  PDF, DOCX, PPTX, XLSX, HEIC libraries (loaded on demand)
   modules/              fmt-*.js (spreadsheets, ODF, RTF, zip, epub, media, pictures), legacy.js (old .doc/.ppt), office.js (charts, shapes, formulas), ink.js (pen), selftest.js — all loaded on demand
+app/log.js               the problem log (see "Problem log" below)
+send/                   the phone's page for "From phone" (the only part that is opened on the phone)
 icons/                  app icons
 docs/                   screenshots
 downloads/              the flash-drive zip offered on the front page
@@ -189,6 +191,23 @@ Both files are hidden from the file list. When a folder is opened, the newer ent
 
 For a big room: **More → Large interface** makes the buttons, bars and dialogs 25% bigger (the open document itself is not touched). It is remembered between launches.
 
+## Problem log
+
+If something does not open, does not show, or a preview is missing, **More ▸ Save problem log** writes a small text file (`lectern-log-DATE.txt`). Lectern collects it quietly while it is used (the last 300 events, kept in the browser): script errors, files that failed to load, files that could not be opened or opened slowly, thumbnails that could not be made, From-phone connection problems, and a count of files opened / failed per type. The top of the file says which browser, screen and address type it was.
+
+File names and folder paths are never written (only the type, e.g. `docx`, and the size). Nothing is sent anywhere: the person sends the file themselves. `tests/log.js` checks this.
+
+## From phone
+
+**From phone** (in the "Open" group, and on the empty start screen) lets a student or teacher send files from a phone to the classroom screen, with no cable, no account and nothing to install.
+
+1. Press **From phone**. The screen shows a QR code and a 6-digit number.
+2. On the phone, scan the QR code (or open `lectern-wheat.vercel.app/send/` and type the number).
+3. The screen asks **Allow**. Press it only for your own phone.
+4. On the phone choose *Photos and videos*, *Files* or *Take a photo*. The files appear in the list at once.
+
+How it works: the phone page (`send/index.html`) and the screen talk directly (WebRTC); files never go through a server. Only the first handshake (a few hundred bytes) passes through the free public [PeerJS Cloud](https://peerjs.com/) service. The number lives only while the window is open, one phone connects at a time, nothing is accepted before **Allow**, only file types Lectern can open are taken, 500 MB per file. Received files are kept in memory until the page is reloaded. Needs internet on both devices; on a school network that isolates devices the phone may need mobile data. To use another handshake service, change `phoneConfig()` in `app/modules/phone.js`. Test: `node tests/phone.js` (needs `npm i peer`).
+
 ## Self-check
 
 Open `Lectern.html#selftest` (on the flash drive, on a classroom board, in any browser). Lectern opens a small sample file of every format with the real viewers and shows what works on that device, with a "Copy report" button. The same page runs from the command line: `npm i playwright`, then `node tests/run.js`. After changing a sample file in `tests/fixtures/`, run `python3 tests/build-selftest-data.py`.
@@ -214,6 +233,8 @@ Lectern is static: no build step.
 | [UTIF.js](https://github.com/photopea/UTIF.js) + [pako](https://github.com/nodeca/pako) | MIT (TIFF pictures) |
 | [emf-converter](https://www.npmjs.com/package/emf-converter) | Apache-2.0 (EMF / WMF pictures inside PowerPoint files) |
 | [heic2any](https://github.com/alexcorvi/heic2any) | MIT. The bundle contains [libheif](https://github.com/strukturag/libheif) and libde265, which are LGPL-3.0 (commercial use allowed; the library is a separate, replaceable file `app/lib/heic2any.min.js`) |
+| [PeerJS](https://peerjs.com/) | MIT ("From phone": the WebRTC connection) |
+| [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | MIT (the QR code) |
 | [Inter](https://rsms.me/inter/) | SIL OFL 1.1 |
 
 ## License

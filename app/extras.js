@@ -194,3 +194,19 @@ function notesReset() {
 }
 $('notesClose').onclick = () => notesToggle(false);
 $('mNotes').onclick = () => { closeMenu(); notesToggle(); };
+
+
+/* ----- "From phone" (loaded only when the button is pressed: app/modules/phone.js) ----- */
+$('btnPhone').onclick = $('btnPhone2').onclick = async () => {
+  try { await lib('phone'); phoneOpen(); }
+  catch (err) { console.error(err); showToast('This part of Lectern could not be loaded. Check that the whole Lectern folder was copied.', 3500); }
+};
+
+/* ----- "Open online version": only in a copy opened from a flash drive or a disk (file://) ----- */
+if (location.protocol === 'file:') {
+  $('sOnline').hidden = false;
+  $('sOnline').onclick = () => { window.open('https://lectern-wheat.vercel.app/', '_blank', 'noopener'); };
+}
+
+// More ▸ Save problem log (log.js)
+$('sLog').onclick = () => { logDownload(); showToast('Log saved. Send the file to the developer', 3200); };

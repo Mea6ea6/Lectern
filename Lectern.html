@@ -53,6 +53,8 @@
     <symbol id="i-search"   viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4"/></symbol>
     <symbol id="i-folder"   viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
     <symbol id="i-addfile"  viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M12 12v6M9 15h6"/></symbol>
+    <symbol id="i-globe"    viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 3.9 5.7 3.9 9s-1.3 6.3-3.9 9c-2.6-2.7-3.9-5.7-3.9-9S9.4 5.7 12 3z"/></symbol>
+    <symbol id="i-phone"    viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/></symbol>
     <symbol id="i-grid"     viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></symbol>
     <symbol id="i-more"     viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.2"/></symbol>
     <symbol id="i-rotl"     viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></symbol>
@@ -158,6 +160,13 @@
           <button class="menu-item" id="sDrive" type="button" aria-pressed="false" title="Save your place, bookmarks, zoom, drawings and settings next to your files, so they travel with the flash drive (Chrome / Edge)">
             <svg class="icon"><use href="#i-folder"/></svg><span class="grow"><span>Keep place on the drive</span><small class="menu-sub" id="sDriveSub" hidden></small></span><span class="switch"></span>
           </button>
+          <!-- Only in the copy that runs from a flash drive: the online version is always the newest -->
+          <button class="menu-item" id="sOnline" type="button" data-close hidden title="Open the online version in the browser: always the newest, and needs internet">
+            <svg class="icon"><use href="#i-globe"/></svg><span class="grow">Open online version</span>
+          </button>
+          <button class="menu-item" id="sLog" type="button" data-close title="Save a small text file listing what went wrong (no file names inside). Send it to the developer if something does not open or show">
+            <svg class="icon"><use href="#i-save"/></svg><span class="grow">Save problem log</span>
+          </button>
         </div>
       </div>
     </div>
@@ -227,6 +236,9 @@
         <button class="btn btn-icon tb-btn" id="btnFiles" type="button" title="Add single files to the list" aria-label="Add files">
           <svg class="icon"><use href="#i-addfile"/></svg><span class="tb-lbl">Add files</span>
         </button>
+        <button class="btn btn-icon tb-btn" id="btnPhone" type="button" title="Receive files from a phone: scan a QR code and send" aria-label="From phone">
+          <svg class="icon"><use href="#i-phone"/></svg><span class="tb-lbl">From phone</span>
+        </button>
       </div>
     </div>
   </div>
@@ -250,6 +262,9 @@
           </button>
           <button class="btn btn-big" id="btnFiles2" type="button" title="Choose single files">
             <svg class="icon"><use href="#i-addfile"/></svg><span>Choose files</span>
+          </button>
+          <button class="btn btn-big" id="btnPhone2" type="button" title="Receive files from a phone: scan a QR code and send">
+            <svg class="icon"><use href="#i-phone"/></svg><span>From phone</span>
           </button>
         </div>
       </div>
@@ -275,6 +290,11 @@
       <div class="foot-line"><span>Presentations · PDF · documents · spreadsheets · images · video · audio · books · archives · text</span></div>
     </div>
   </footer>
+</div>
+
+<!-- "From phone": QR code, the code to type, and the files that arrive (app/modules/phone.js) -->
+<div class="modal" id="phoneDlg" hidden>
+  <div class="modal-card phone-dialog" role="dialog" aria-modal="true" aria-label="From phone" id="phoneBody"></div>
 </div>
 
 <!-- Dialog (file details, folder hint) -->
@@ -602,6 +622,7 @@
 <!-- The libraries in app/lib are loaded on demand by core.js — no internet needed -->
 <div class="tip" id="tip" role="tooltip" aria-hidden="true"></div>
 
+<script src="app/log.js"></script>
 <script src="app/core.js"></script>
 <script src="app/drive.js"></script>
 <script src="app/errors.js"></script>

@@ -117,11 +117,11 @@ body {
 body { background-color: var(--bg); }          /* one flat colour, no gradient */
 
 /* Everything that is a glass panel */
-.btn, .chip, .search, .dd-btn, .popover, .dd-menu, .menu, .modal-card, .empty-card, .vbar, .card, .seg, .stepper {
+.btn, .search, .dd-btn, .popover, .dd-menu, .menu, .modal-card, .empty-card, .vbar, .card, .seg, .stepper {
   -webkit-backdrop-filter: var(--bd); backdrop-filter: var(--bd);
 }
 .seg, .stepper { -webkit-backdrop-filter: none; backdrop-filter: none; }   /* they sit inside a blurred panel already */
-.btn, .chip, .search, .dd-btn {       /* light glass sheen on every control */
+.btn, .search, .dd-btn {       /* light glass sheen on every control */
   background-image: linear-gradient(180deg, rgb(255 255 255 / calc(var(--g) * .16)), rgb(255 255 255 / 0) 65%);
 }
 .popover, .menu, .dd-menu, .modal-card, .vbar, .toast, .resume {
@@ -823,7 +823,7 @@ canvas.pdf-page { display: block; background: #fff; box-shadow: var(--sh-page); 
 .is-media .doc-only, .media-only { display: none; }
 .is-media .media-only { display: flex; }
 .is-media .menu-gap.media-only { display: block; }
-.is-media .doc-tool, .is-audio .pic-tool, .is-video .audio-only { display: none; }
+.is-media .doc-tool, .is-audio .pic-tool { display: none; }
 .mcenter .vbtn-icon:not(.vbtn-big) { min-height: 48px; }
 .scrub-tip { position: absolute; bottom: 26px; left: 0; z-index: 2; translate: -50% 0; padding: 4px 10px; border-radius: var(--r-pill); background: var(--ink); color: var(--on-ink); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; box-shadow: var(--sh-2); }
 .vbtn-big { min-height: 60px; min-width: 76px; }
@@ -937,7 +937,7 @@ canvas.pdf-page { display: block; background: #fff; box-shadow: var(--sh-page); 
    Cards (files) are the exception: they grow and lift on hover / arrow-key selection.
    A pressed/selected toggle keeps its own inverted colours (that is state, not hover) - except Draw.
    New interactive elements: add them to the lists below instead of writing their own :active rule. */
-.btn, .chip, .vbtn, .dd-btn, .seg button, .card, .ov-cell, .card-info, .card-queue, .stepper button, .ink-swatch,
+.btn, .vbtn, .dd-btn, .seg button, .card, .ov-cell, .card-info, .card-queue, .stepper button, .ink-swatch,
 .timer-pill, .timer-step, .side, .pv-fold {
   transition: scale .38s cubic-bezier(.22, 1.25, .36, 1), filter .15s, box-shadow .2s, background-color .22s ease, color .22s ease, opacity .12s, transform .09s ease-out;   /* the overshoot is the spring back */
 }
@@ -948,22 +948,22 @@ canvas.pdf-page { display: block; background: #fff; box-shadow: var(--sh-page); 
 @media (hover: hover) { .ov-cell:hover, .pv-tile:hover { background-color: color-mix(in srgb, transparent, var(--hov-c) 9%); } }
 .ov-cell.current, .pv-tile.current { background-color: color-mix(in srgb, transparent, var(--hov-c) 9%); }
 .ov-cell:active { scale: .97; transition-duration: .18s; transition-timing-function: cubic-bezier(.25,.8,.35,1); }
-.btn:active:not(:disabled), .chip:active, .vbtn:active:not(:disabled), .dd-btn:active, .card-info:active, .card-queue:active,
+.btn:active:not(:disabled), .vbtn:active:not(:disabled), .dd-btn:active, .card-info:active, .card-queue:active,
 .stepper button:active:not(:disabled), .ink-swatch:active, .timer-step:active,
 .card:active:not(:has(button:active)) { scale: .97; transition-duration: .18s; transition-timing-function: cubic-bezier(.25,.8,.35,1); }
 .timer-pill:active, .pv-fold:active { scale: .95; transition-duration: .18s; transition-timing-function: cubic-bezier(.25,.8,.35,1); }
 .seg button:active:not(:disabled) { scale: .96; transition-duration: .18s; transition-timing-function: cubic-bezier(.25,.8,.35,1); }
 .side:active:not(:disabled) { scale: .9; transition-duration: .18s; transition-timing-function: cubic-bezier(.25,.8,.35,1); }
-@media (prefers-reduced-motion: reduce) { .btn, .chip, .vbtn, .dd-btn, .seg button, .stepper button, .side { transition-duration: .01ms; } }
+@media (prefers-reduced-motion: reduce) { .btn, .vbtn, .dd-btn, .seg button, .stepper button, .side { transition-duration: .01ms; } }
 
 /* Hover on a button: the background gets a little lighter (smoothly). Toggled-on and solid buttons keep their own colours. */
 :root, [data-theme="light"] { --hov-c: #000; --hov-p: 5%; }   /* light theme: the controls are already white, so hover tints them a touch darker */
 [data-theme="dark"] { --hov-c: #fff; --hov-p: 8%; }
-.btn, .chip, .card-queue, .dd-btn { --hb: var(--surface); }
+.btn, .card-queue, .dd-btn { --hb: var(--surface); }
 .vbtn, .stepper button, .card-info, .pv-fold { --hb: var(--surface-2); }
 .seg button, .timer-pill, .timer-step, .side { --hb: transparent; }
 @media (hover: hover) {
-  .btn:hover:not(:disabled):not(.btn-primary):not(.q-clear-btn), .chip:hover:not(.active), .dd-btn:hover, .vbtn:hover:not(:disabled):not(.vbtn-solid):not([aria-pressed="true"]),
+  .btn:hover:not(:disabled):not(.btn-primary):not(.q-clear-btn), .dd-btn:hover, .vbtn:hover:not(:disabled):not(.vbtn-solid):not([aria-pressed="true"]),
   .seg button:hover:not(:disabled):not([aria-pressed="true"]), .stepper button:hover:not(:disabled), .card-info:hover, .card-queue:hover,
   .timer-pill:hover, .timer-step:hover, .pv-fold:hover {
     background-color: color-mix(in srgb, var(--hb), var(--hov-c) var(--hov-p));
@@ -990,8 +990,6 @@ canvas.pdf-page { display: block; background: #fff; box-shadow: var(--sh-page); 
 @media (hover: hover) { .q-clear-btn:hover:not(:disabled) { background-color: var(--surface-2); color: var(--ink); } }
 
 /* Filter chips: sentence case, lighter than the small caps labels elsewhere */
-.chip { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 600; }
-.chip b { font-weight: 600; opacity: .55; }
 
 /* ---------- Tooltips ---------- */
 .tip {
@@ -1399,7 +1397,6 @@ body.large-ui .menu { max-height: calc((100% - var(--bt) - var(--bb) - 24px) / v
 
 /* ---------- Touch boards: bigger targets ---------- */
 @media (pointer: coarse) {
-  .chip { min-height: 44px; }
   .card-queue { width: 44px; height: 44px; }
   .card-info { width: 44px; height: 44px; }
   .row .card-info, .row .card-queue { width: 44px; height: 44px; }
@@ -1542,3 +1539,22 @@ body.large-ui .menu { max-height: calc((100% - var(--bt) - var(--bb) - 24px) / v
 /* A phone or tablet in the hand: choosing a whole folder rarely works there, so the toolbar keeps only "Add files" */
 @media (pointer: coarse) and (max-width: 700px) { #btnFolder { display: none; } }
 @media (pointer: coarse) { .footer { display: none; } }     /* keyboard and drag-and-drop hints mean nothing on a touch screen */
+
+/* ----- "From phone" popup (app/modules/phone.js) ----- */
+.modal-card.phone-dialog { width: min(440px, 100%); }
+.phone-box .state { padding: 18px 8px 6px; }
+.ph-qr { width: 232px; padding: 12px; margin: 4px auto 16px; background: #fff; border-radius: var(--r-md); box-shadow: var(--sh-1, 0 2px 10px rgba(0,0,0,.18)); }
+.ph-qr svg { display: block; width: 100%; height: auto; }
+.ph-code { text-align: center; font-size: 36px; font-weight: 700; letter-spacing: .1em; font-variant-numeric: tabular-nums; }
+.ph-sub { margin: 10px 0 0; color: var(--ink-soft); font-size: 14px; line-height: 1.5; text-align: center; }
+.ph-sub b { color: var(--ink); font-weight: 600; }
+.ph-head { display: flex; align-items: center; gap: 10px; justify-content: center; font-weight: 600; margin: 4px 0 14px; }
+.ph-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ink); }
+.ph-dot.off { opacity: .3; }
+.ph-list { max-height: 46vh; overflow: auto; }
+.ph-row { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; margin-bottom: 6px; background: var(--surface-2); border-radius: var(--r-md); }
+.ph-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.ph-note { color: var(--ink-soft); font-size: 13px; white-space: nowrap; }
+.ph-note.bad { color: var(--ink); font-weight: 600; }
+.ph-bar { width: 96px; height: 6px; border-radius: 3px; background: var(--surface-3, rgba(128,128,128,.25)); overflow: hidden; flex: none; }
+.ph-bar i { display: block; height: 100%; width: 0; background: var(--ink); transition: width .15s linear; }

@@ -18,6 +18,10 @@ HOW TO START FROM A FLASH DRIVE
      single files, into the window). Once files are shown, "Choose folder"
      and "Add files" are in the "Open" group at the right under the search box,
      apart from the buttons for the open folder.
+     "From phone" next to them shows a QR code: scan it with a phone and send
+     files to the screen (needs internet on both devices).
+     If something does not open or show: More > "Save problem log" saves a small
+     text file (no file names inside) that can be sent to the developer.
        Chrome / Edge   A normal folder picker. The folder is remembered: next time
                        press "Reopen" (the browser asks once for permission).
                        "Rescan" (View group) picks up files you added.

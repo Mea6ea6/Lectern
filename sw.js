@@ -1,6 +1,6 @@
 /* Lectern service worker — keeps the whole app in the browser, so it opens with no internet at all.
    Generated from sw.template.js by make-sw.py (do not edit sw.js by hand). */
-const CACHE = 'lectern-ac075cafb8';
+const CACHE = 'lectern-c5c87d1ead';
 const FILES = [
   "./",
   "Lectern.html",
@@ -13,6 +13,7 @@ const FILES = [
   "app/fonts.css",
   "app/link.js",
   "app/list.js",
+  "app/log.js",
   "app/presenter.js",
   "app/queue.js",
   "app/start.js",
@@ -35,7 +36,9 @@ const FILES = [
   "app/lib/pako_inflate.min.js",
   "app/lib/pdf.min.js",
   "app/lib/pdf.worker.min.js",
+  "app/lib/peerjs.min.js",
   "app/lib/pptx-preview.umd.js",
+  "app/lib/qrcode.js",
   "app/lib/xlsx.full.min.js",
   "app/modules/fmt-archive.js",
   "app/modules/fmt-common.js",
@@ -48,6 +51,7 @@ const FILES = [
   "app/modules/ink.js",
   "app/modules/legacy.js",
   "app/modules/office.js",
+  "app/modules/phone.js",
   "app/modules/selftest-data.js",
   "app/modules/selftest.js",
   "icons/apple-touch-icon.png",
@@ -56,12 +60,16 @@ const FILES = [
   "icons/icon.svg",
   "icons/maskable-512.png",
   "icons/maskable.svg",
+  "send/index.html",
   "tests/build-edge-cases.py",
   "tests/build-pptx-fixtures.py",
   "tests/build-selftest-data.py",
   "tests/edge.js",
+  "tests/log.js",
+  "tests/phone.js",
   "tests/presenter.js",
   "tests/run.js",
+  "tests/send-parity.js",
   "tests/fixtures/archive.zip",
   "tests/fixtures/book.epub",
   "tests/fixtures/broken.docx",
@@ -112,6 +120,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  if (new URL(req.url).pathname.startsWith('/send')) return;        // the phone's page is not part of the app: always from the network
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then((hit) => {
       if (hit) return hit;
