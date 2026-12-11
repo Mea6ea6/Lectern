@@ -272,11 +272,15 @@ button:disabled { cursor: default; }
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   background: rgb(var(--surface-rgb) / calc(var(--g) * .5)); border-radius: var(--r-lg);
   border: 2px dashed var(--dash);                 /* the one place that keeps a (dashed) outline */
-  transition: background .15s, border-color .15s;
 }
 .empty-icon { width: 52px; height: 52px; stroke-width: 1.5; }
 .empty-card h2 { margin: 16px 0 24px; font-size: 24px; letter-spacing: var(--title-track); }
-.empty-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.empty-actions { display: flex; flex-direction: column; align-items: stretch; gap: 12px; width: min(300px, 100%); }   /* one column, all buttons the same size */
+.empty-actions .btn-big { width: 100%; justify-content: center; }
+.empty-actions .btn-big span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The start card appears when we know whether there is a folder to reopen, so the buttons do not jump when "Reopen" turns up */
+.empty.pending .empty-card { opacity: 0; }
+.empty-card { transition: opacity .2s, background .15s, border-color .15s; }
 .empty-card .icon-drop, .empty-card .t-drop { display: none; }
 /* While files are dragged over the start screen */
 .drag-empty .empty-card { border-color: var(--ink); background: var(--surface-3); }
@@ -1537,7 +1541,12 @@ body.large-ui .menu { max-height: calc((100% - var(--bt) - var(--bb) - 24px) / v
 @container (max-width: 560px) { .brand p, .brand .link-pill .lp-text { display: none; } }
 
 /* A phone or tablet in the hand: choosing a whole folder rarely works there, so the toolbar keeps only "Add files" */
-@media (pointer: coarse) and (max-width: 700px) { #btnFolder { display: none; } }
+/* A phone: Choose folder / Choose files / From phone all end in the same system sheet (files, photos and videos, camera), and a phone is the sender, not the screen.
+   So there is ONE button, and it is the main one. */
+@media (pointer: coarse) and (max-width: 700px) {
+  #btnFolder, #btnPhone, #btnFolder2, #btnPhone2, .reopen-btn { display: none !important; }
+  #btnFiles2 { background: var(--ink); color: var(--on-ink); }
+}
 @media (pointer: coarse) { .footer { display: none; } }     /* keyboard and drag-and-drop hints mean nothing on a touch screen */
 
 /* ----- "From phone" popup (app/modules/phone.js) ----- */

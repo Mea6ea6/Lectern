@@ -10,9 +10,9 @@
 <style>
 @font-face { font-family: Inter; font-weight: 100 900; font-display: swap; src: url(/app/fonts/inter-latin-wght-normal.woff2) format("woff2"); }
 /* Same values as app/style.css (light theme = :root, dark theme = [data-theme="dark"]). If you change a colour there, change it here too (tests/send-parity.js checks it). */
-:root { --bg: #efefef; --surface: #fff; --surface-2: #e7e7e7; --surface-3: #d0d0d0; --ink: #1c1c1c; --ink-soft: #555; --on-ink: #fff; --r-lg: 8px; --r-md: 6px; --title-track: -.02em;
+:root { --dash: #a9a9a9; --bg: #efefef; --surface: #fff; --surface-2: #e7e7e7; --surface-3: #d0d0d0; --ink: #1c1c1c; --ink-soft: #555; --on-ink: #fff; --r-lg: 8px; --r-md: 6px; --title-track: -.02em;
   --sh-1: 0 1px 2px rgba(0,0,0,.07), 0 2px 8px rgba(0,0,0,.05); --sh-3: 0 4px 10px rgba(0,0,0,.12), 0 16px 40px rgba(0,0,0,.18); }
-@media (prefers-color-scheme: dark) { :root { --bg: #0b0b0b; --surface: #1a1a1a; --surface-2: #262626; --surface-3: #363636; --ink: #f2f2f2; --ink-soft: #b4b4b4; --on-ink: #0b0b0b;
+@media (prefers-color-scheme: dark) { :root { --dash: #4d4d4d; --bg: #0b0b0b; --surface: #1a1a1a; --surface-2: #262626; --surface-3: #363636; --ink: #f2f2f2; --ink-soft: #b4b4b4; --on-ink: #0b0b0b;
   --sh-1: 0 1px 2px rgba(0,0,0,.35), 0 2px 8px rgba(0,0,0,.25); --sh-3: 0 4px 10px rgba(0,0,0,.50), 0 16px 40px rgba(0,0,0,.60); } }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); font: 16px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
@@ -39,12 +39,18 @@ input[type=file] { display: none; }
 ul { list-style: none; margin: 18px 0 0; padding: 0; }
 li { margin-bottom: 8px; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface); box-shadow: var(--sh-1); font-size: 14px; }
 li .top { display: flex; gap: 10px; justify-content: space-between; }
-li .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+li .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 li .st { color: var(--ink-soft); white-space: nowrap; }
 li .st.bad { color: var(--ink); font-weight: 600; }
 li .bar { height: 5px; margin-top: 8px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
 li .bar i { display: block; height: 100%; width: 0; background: var(--ink); transition: width .15s linear; }
 .small { margin-top: 20px; text-align: center; }
+li .x { flex: none; border: 0; background: none; color: var(--ink-soft); font: inherit; font-size: 14px; line-height: 1; width: 28px; height: 28px; margin: -4px -6px -4px 0; border-radius: var(--r-md); cursor: pointer; }
+li .x:active { background: var(--surface-2); }
+/* A computer can drop files on the page; a phone cannot, so the drop area is only drawn with a mouse */
+.drop { display: none; margin-top: 12px; padding: 22px 16px; text-align: center; color: var(--ink-soft); border: 2px dashed var(--dash); border-radius: var(--r-md); transition: background .15s, border-color .15s; }
+@media (hover: hover) and (pointer: fine) { .drop { display: block; } }
+body.dragging .drop { border-color: var(--ink); background: var(--surface-3); color: var(--ink); }
 .small button { border: 0; background: none; color: var(--ink-soft); font: inherit; font-size: 14px; padding: 10px 14px; border-radius: var(--r-md); cursor: pointer; }
 </style>
 </head>
@@ -75,15 +81,16 @@ li .bar i { display: block; height: 100%; width: 0; background: var(--ink); tran
     <input type="file" id="inMedia" accept="image/*,video/*" multiple>
     <input type="file" id="inDocs" multiple>
     <input type="file" id="inCam" accept="image/*" capture="environment">
+    <div class="drop" id="drop">Or drop files here</div>
     <p class="hint" id="keepOn" hidden>Keep this screen on while files are sending.</p>
     <ul id="list"></ul>
     <p class="hint" id="limits"></p>
-    <div class="small"><button id="leave" type="button">Disconnect</button></div>
+    <div class="small"><button id="leave" type="button">Disconnect</button><button data-act="log" type="button">Save problem log</button></div>
   </section>
 
   <section class="screen" id="s-denied"><h1>Not allowed</h1><p>The screen did not allow this phone. Ask the teacher to show the number again.</p><button class="btn primary" data-go="code" type="button">Try again</button></section>
   <section class="screen" id="s-notfound"><h1>Number not found</h1><p>Check the number on the screen. It stops working when the window on the screen is closed.</p><button class="btn primary" data-go="code" type="button">Try again</button></section>
-  <section class="screen" id="s-neterr"><h1>Can’t connect</h1><p>Check that the phone has internet. Some school networks block this; then try mobile data.</p><button class="btn primary" id="retry" type="button">Try again</button></section>
+  <section class="screen" id="s-neterr"><h1>Can’t connect</h1><p>Check that the phone has internet. Some school networks block this; then try mobile data.</p><button class="btn primary" id="retry" type="button">Try again</button><div class="small"><button data-act="log" type="button">Save problem log</button></div></section>
   <section class="screen" id="s-closed"><h1>Disconnected</h1><p>The window on the screen was closed. Ask for a new number to send more.</p><button class="btn primary" data-go="code" type="button">Enter a new number</button></section>
   <section class="screen" id="s-nosupport"><h1>Can’t send from this browser</h1><p>This browser cannot connect to the screen. Open this page in a recent Chrome, Safari, Firefox or Edge.</p></section>
   <section class="screen" id="s-busy"><h1>Screen is busy</h1><p>Another phone is connected right now. Try again in a minute.</p><button class="btn primary" data-go="code" type="button">Try again</button></section>
@@ -123,39 +130,81 @@ document.querySelectorAll('[data-go="code"]').forEach((b) => { b.onclick = () =>
 $('retry').onclick = () => connect(code);
 $('leave').onclick = () => { leave(); show('code'); };
 
+/* ----- The phone's own problem log (kept on the phone; Save problem log writes it to a text file; no file names inside) ----- */
+const LOGK = 'lecternSendLog';
+function plog(kind, text) {
+  try {
+    const all = JSON.parse(localStorage.getItem(LOGK) || '[]');
+    all.push({ t: new Date().toISOString(), k: kind, m: String(text).replace(/(?:file|blob):\S*/g, '<local>').slice(0, 300) });
+    localStorage.setItem(LOGK, JSON.stringify(all.slice(-150)));
+  } catch (e) { /* storage blocked: no log, nothing else is affected */ }
+}
+window.addEventListener('error', (e) => plog('error', (e.message || 'error') + (e.lineno ? ' @' + e.lineno : '')));
+window.addEventListener('unhandledrejection', (e) => plog('promise', (e.reason && (e.reason.message || e.reason.name)) || e.reason));
+function saveLog() {
+  let all = []; try { all = JSON.parse(localStorage.getItem(LOGK) || '[]'); } catch (e) { /* empty */ }
+  const head = ['Lectern phone page log', 'Saved: ' + new Date().toISOString(), 'Browser: ' + navigator.userAgent, 'Screen: ' + screen.width + 'x' + screen.height + ', online ' + navigator.onLine,
+    'Connection type: ' + ((navigator.connection && navigator.connection.effectiveType) || '?'), '', 'Events (' + all.length + '):'];
+  const text = head.concat(all.length ? all.map((l) => l.t + '  ' + l.k + '  ' + l.m) : ['  (nothing yet)']).join('\n') + '\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  a.download = 'lectern-phone-log-' + new Date().toISOString().slice(0, 10) + '.txt';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+document.querySelectorAll('[data-act="log"]').forEach((b) => { b.onclick = saveLog; });
+
 /* ----- Connecting ----- */
-function leave() {
+// keep = a reconnect after a drop: the list of files and the files still waiting stay where they are
+function leave(keep) {
   try { if (conn && conn.open) conn.close(); } catch (e) { /* gone */ }
   try { if (peer) peer.destroy(); } catch (e) { /* gone */ }
-  peer = conn = null; sending = false;
-  waiters.forEach((w) => w({ t: 'err', why: 'gone' })); waiters.clear();
-  $('list').replaceChildren();
+  peer = conn = null;
+  waiters.forEach((w) => w({ t: 'err', why: 'gone' })); waiters.clear();      // a file that was on its way learns that the line is gone (and is sent again after the reconnect)
+  if (!keep) { todo.length = 0; $('list').replaceChildren(); }
 }
 
-function connect(c) {
-  leave();
+const SID = Math.random().toString(36).slice(2, 12);       // tells the screen "this is the same phone" after a drop, so it does not ask Allow again
+let tries = 0;                                              // reconnect attempts since the line dropped
+
+function connect(c, keep) {
+  leave(keep);
+  if (!keep) tries = 0;
   code = c;
   $('connCode').textContent = spaced(code);
-  $('connTitle').textContent = 'Connecting…';
-  $('connText').textContent = 'Check that the same number is on the screen.';
+  $('connTitle').textContent = keep ? 'Connection lost' : 'Connecting…';
+  $('connText').textContent = keep ? 'Connecting again…' : 'Check that the same number is on the screen.';
   show('connecting');
   peer = new peerjs.Peer(peerConfig());
   const mine = peer;
-  const fail = (s) => { if (peer === mine) { leave(); show(s); } };
+  // a failed attempt: during a reconnect try again a few times, otherwise show the matching screen
+  const fail = (s) => {
+    if (peer !== mine) return;
+    plog('connect-failed', s + (keep ? ' (reconnect ' + tries + ')' : ''));
+    if (keep && tries < 4) { tries++; leave(true); setTimeout(() => connect(code, true), 2500); return; }
+    leave(); show(s);
+  };
   const timer = setTimeout(() => fail('neterr'), 20000);
-  peer.on('error', (err) => { clearTimeout(timer); fail(err && err.type === 'peer-unavailable' ? 'notfound' : 'neterr'); });
+  peer.on('error', (err) => { clearTimeout(timer); plog('peer-error', err && (err.type || err.message)); fail(err && err.type === 'peer-unavailable' ? 'notfound' : 'neterr'); });
   peer.on('open', () => {
     conn = peer.connect('lectern-' + code, { reliable: true, serialization: 'raw' });
     conn.on('open', () => {
-      conn.send(JSON.stringify({ t: 'hello', name: deviceName() }));
+      conn.send(JSON.stringify({ t: 'hello', name: deviceName(), sid: SID }));
       $('connTitle').textContent = 'Waiting for the screen…';
       $('connText').textContent = 'Someone at the screen needs to allow this phone.';
     });
     conn.on('data', (data) => { clearTimeout(timer); onMessage(data); });
-    conn.on('close', () => { clearTimeout(timer); if (peer === mine) { const s = document.body.dataset.s; leave(); show(s === 'ready' || s === 'connecting' ? 'closed' : s); } });
+    conn.on('close', () => {
+      clearTimeout(timer);
+      if (peer !== mine) return;
+      const s = document.body.dataset.s;
+      if (s === 'ready' && !goodbye) { plog('line-lost', 'reconnecting'); tries = 0; return connect(code, true); }     // the line dropped while sending: try again by itself
+      leave(); show(s === 'ready' || s === 'connecting' ? 'closed' : s);
+    });
     conn.on('error', () => { clearTimeout(timer); fail('neterr'); });
   });
 }
+let goodbye = false;                                        // the screen said "bye": do not reconnect
 
 function onMessage(data) {
   if (typeof data !== 'string') return;
@@ -164,10 +213,13 @@ function onMessage(data) {
     limits = { max: m.max || limits.max, exts: Array.isArray(m.exts) ? m.exts : null };
     if (limits.exts) $('inDocs').accept = limits.exts.map((e) => '.' + e).join(',');
     $('limits').textContent = 'Up to ' + size(limits.max) + ' per file.';
+    goodbye = false; tries = 0;
+    plog('connected', 'ok');
     show('ready');
-  } else if (m.t === 'no') { leave(); show('denied'); }
-  else if (m.t === 'busy') { leave(); show('busy'); }
-  else if (m.t === 'bye') { leave(); show('closed'); }
+    if (todo.length && !sending) run();                      // files that were waiting when the line dropped go on
+  } else if (m.t === 'no') { plog('denied', ''); leave(); show('denied'); }
+  else if (m.t === 'busy') { plog('busy', ''); leave(); show('busy'); }
+  else if (m.t === 'bye') { goodbye = true; leave(); show('closed'); }
   else if ((m.t === 'ack' || m.t === 'err') && waiters.has(m.id)) { waiters.get(m.id)(m); waiters.delete(m.id); }
 }
 
@@ -177,8 +229,40 @@ function onMessage(data) {
   $('in' + k).onchange = (e) => queue(Array.from(e.target.files));
 });
 
-const todo = [];
-function queue(files) { todo.push(...files); if (!sending) run(); }
+// Drop files on the page (a computer; a phone has no drag and drop)
+let dragDepth = 0;
+const dropOn = (on) => document.body.classList.toggle('dragging', on && document.body.dataset.s === 'ready');
+addEventListener('dragenter', (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) { dragDepth++; dropOn(true); } });
+addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) dropOn(false); });
+addEventListener('dragover', (e) => { if (document.body.dataset.s === 'ready') e.preventDefault(); });
+addEventListener('drop', (e) => {
+  e.preventDefault(); dragDepth = 0; dropOn(false);
+  if (document.body.dataset.s !== 'ready' || !e.dataTransfer) return;
+  // folders arrive as empty "files" without a type: leave them out
+  queue(Array.from(e.dataTransfer.files).filter((f) => f.size > 0 || f.type));
+});
+
+const todo = [];                                           // items { file, r (its row), cancelled, tries }
+function queue(files) {
+  for (const file of files) {
+    const it = { file, cancelled: false, tries: 0, id: '', sending: false };
+    it.r = row(file.name, () => cancelItem(it));
+    it.r.set('Waiting');
+    todo.push(it);
+  }
+  if (!sending && conn) run();
+}
+
+// The person takes a file back: a waiting one just leaves the line, one on its way is stopped on the screen too
+function cancelItem(it) {
+  if (it.cancelled) return;
+  it.cancelled = true;
+  const i = todo.indexOf(it); if (i >= 0) todo.splice(i, 1);
+  if (it.sending && conn && conn.open) { try { conn.send(JSON.stringify({ t: 'cancel', id: it.id })); } catch (e) { /* the line is gone anyway */ } }
+  waiters.delete(it.id);
+  it.r.done(); it.r.set('Cancelled');
+  plog('cancelled', '');
+}
 
 let wake = null;                                    // keeps the phone's screen from going dark while sending (a dark screen stops the transfer)
 async function run() {
@@ -192,34 +276,50 @@ async function run() {
   wake = null;
 }
 
-function row(name) {
+function row(name, onCancel) {
   const li = document.createElement('li');
-  li.innerHTML = '<div class="top"><span class="nm"></span><span class="st"></span></div><div class="bar"><i></i></div>';
+  li.innerHTML = '<div class="top"><span class="nm"></span><span class="st"></span><button class="x" type="button" aria-label="Cancel this file" title="Cancel this file">✕</button></div><div class="bar"><i></i></div>';
   li.querySelector('.nm').textContent = name;
+  li.querySelector('.x').onclick = onCancel;
   $('list').prepend(li);
-  return { set(text, bad) { const s = li.querySelector('.st'); s.textContent = text; s.classList.toggle('bad', !!bad); }, bar(f) { li.querySelector('.bar i').style.width = f * 100 + '%'; }, done() { li.querySelector('.bar').remove(); } };
+  return {
+    set(text, bad) { const s = li.querySelector('.st'); s.textContent = text; s.classList.toggle('bad', !!bad); },
+    bar(f) { const i = li.querySelector('.bar i'); if (i) i.style.width = f * 100 + '%'; },
+    done() { const bar = li.querySelector('.bar'); if (bar) bar.remove(); const x = li.querySelector('.x'); if (x) x.remove(); },
+  };
 }
 
-async function sendOne(file) {
-  const r = row(file.name);
+async function sendOne(it) {
+  const { file, r } = it;
+  if (it.cancelled) return;
   const ext = (file.name.split('.').pop() || '').toLowerCase();
   if (file.size > limits.max) { r.set('Too big', true); r.done(); return; }
   if (limits.exts && !limits.exts.includes(ext)) { r.set('Can’t be opened on the screen', true); r.done(); return; }
-  const id = Math.random().toString(36).slice(2, 10);
+  const id = it.id = Math.random().toString(36).slice(2, 10);
   const answer = new Promise((ok) => waiters.set(id, ok));
+  it.sending = true;
+  // the line dropped: the file goes back to the front of the queue and is sent again after the reconnect (three tries)
+  const again = () => { it.sending = false; if (it.cancelled) return; if (++it.tries < 3) { todo.unshift(it); r.set('Connection lost, will try again'); r.bar(0); } else { r.done(); r.set('Not sent', true); } };
   try {
     conn.send(JSON.stringify({ t: 'file', id, name: file.name, size: file.size }));
     r.set('0%');
     for (let at = 0; at < file.size; at += PIECE) {
+      if (it.cancelled) { it.sending = false; return; }
       while (conn.dataChannel && conn.dataChannel.bufferedAmount > 4 * 1024 * 1024) await sleep(25);       // do not flood the channel
-      conn.send(await file.slice(at, at + PIECE).arrayBuffer());
+      const piece = await file.slice(at, at + PIECE).arrayBuffer();
+      if (it.cancelled) { it.sending = false; return; }                    // cancelled while this piece was being read: nothing more is sent or drawn
+      conn.send(piece);
       r.bar(at / file.size); r.set(Math.round((at / file.size) * 100) + '%');
     }
+    if (it.cancelled) { it.sending = false; return; }
     conn.send(JSON.stringify({ t: 'end', id }));
     const m = await answer;
-    r.done();
-    if (m.t === 'ack') r.set('Sent'); else r.set(m.why === 'size' ? 'Too big' : m.why === 'type' ? 'Can’t be opened on the screen' : m.why === 'gone' ? 'Disconnected' : 'Not accepted', true);
-  } catch (e) { waiters.delete(id); r.done(); r.set('Not sent', true); }
+    it.sending = false;
+    if (it.cancelled) return;
+    if (m.t === 'ack') { r.done(); r.set('Sent'); plog('sent', ext + ' ' + file.size); }
+    else if (m.why === 'gone') again();
+    else { r.done(); r.set(m.why === 'size' ? 'Too big' : m.why === 'type' ? 'Can’t be opened on the screen' : m.why === 'full' ? 'The screen is full' : m.why === 'many' ? 'Too many files' : 'Not accepted', true); plog('refused', ext + ' ' + (m.why || '')); }
+  } catch (e) { waiters.delete(id); plog('send-failed', e && e.message); again(); }
 }
 
 /* ----- Start: the QR code puts the number after the # ----- */

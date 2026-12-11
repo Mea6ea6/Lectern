@@ -20,9 +20,15 @@ const Log = { lines: [], stats: {}, since: new Date().toISOString(), names: new 
   } catch (e) { /* storage is blocked or broken: the log lives in memory only */ }
 })();
 
-function logSave() {
+// Written to storage at most once a second (a flood of warnings must not mean a flood of writes), and at once when the page is left
+let logTimer = 0;
+function logWrite() {
+  logTimer = 0;
   try { localStorage.setItem(LOG_KEY, JSON.stringify({ since: Log.since, stats: Log.stats, lines: Log.lines })); } catch (e) { /* full or blocked: fine */ }
 }
+function logSave() { if (!logTimer) logTimer = setTimeout(logWrite, 1000); }
+addEventListener('pagehide', () => { if (logTimer) { clearTimeout(logTimer); logWrite(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && logTimer) { clearTimeout(logTimer); logWrite(); } });
 
 // Cuts folder paths and file:// addresses out of a text, so the log does not say where the person keeps things
 function logClean(text) {

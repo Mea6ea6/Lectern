@@ -59,7 +59,7 @@ function presenterStart() {
   if (!Link.ch) { showToast('Presenter view needs a newer browser'); return; }
   if (!presentable()) { showToast('Presenter view works with PDF, PowerPoint, video and audio files'); return; }
   closeMenu();
-  Link.role = 'presenter';
+  Link.role = 'presenter'; linkStartBeat();
   if (!Link.key) linkFile();
   if (Link.alive && Link.peerRole === 'companion') {
     try { if (Link.win && !Link.win.closed) Link.win.focus(); } catch (e) { /* fine */ }

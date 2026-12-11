@@ -111,8 +111,15 @@ function linkReceive(m) {
 }
 if (Link.ch) Link.ch.onmessage = (e) => linkReceive(e.data);
 
-setInterval(() => {
-  if (Link.role !== 'none') Link.send({ t: 'ping', have: Link.rem ? Link.rem.key : 0 });
+// The heartbeat runs only while there is a second window (a timer that ticks all day on a phone wakes it up for nothing).
+// It stops by itself when the role goes back to 'none'; linkStartBeat() starts it when a role is set.
+let linkBeatTimer = 0;
+function linkBeat() {
+  if (Link.role === 'none') { linkBeatTimer = 0; return; }
+  Link.send({ t: 'ping', have: Link.rem ? Link.rem.key : 0 });
   if (Link.alive && Date.now() - Link.seen > 6000) { Link.alive = false; linkUi(); }
-}, 1500);
+  linkBeatTimer = setTimeout(linkBeat, 1500);
+}
+function linkStartBeat() { if (!linkBeatTimer && Link.role !== 'none') linkBeat(); }
+linkStartBeat();
 window.addEventListener('pagehide', () => Link.send({ t: 'bye' }));

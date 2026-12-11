@@ -481,6 +481,11 @@ class PptxViewer extends BoxViewer {
     this.previewer = pptxPreview.init(this.box, { width: this.W, height: this.H, mode: 'slide' });
     await this.previewer.load(this.buf);
     this.total = this.previewer.slideCount;
+    if (!this.total) {                                                    // opens, but there is nothing to show
+      const err = new Error('no slides');
+      err.friendly = ['This presentation has no slides', slides ? 'Its slides are damaged and could not be read. Open it in PowerPoint and save it again.' : 'The file is a valid presentation but it contains no slides. Open it in PowerPoint and check that it has slides.'];
+      throw err;
+    }
     if (slides > this.total) showToast('Only ' + this.total + ' of ' + slides + ' slides could be shown — the rest are damaged. Open the file in PowerPoint and save it again.', 7000);
     this.notes = zip ? await pptxNotes(zip).catch(() => []) : [];
     this.cur = 0;
@@ -564,6 +569,17 @@ class ScrollViewer extends BaseViewer {
   }
   seek(ratio) { this.stage.scrollTop = ratio * (this.stage.scrollHeight - this.stage.clientHeight); }
   progress() { return this.scrollRatio(); }
+  // How big the text is drawn: the person's zoom (a viewer with a page width of its own overrides this)
+  scale() { return this.view.zoom; }
+  // Re-draw at the current size and keep the reading place
+  refit() {
+    if (!this.host) return;
+    const before = this.scrollRatio();
+    this.host.style.zoom = this.scale();
+    this.stage.scrollTop = before * (this.stage.scrollHeight - this.stage.clientHeight);     // (not seek(): some viewers read it as a section)
+    this.onChange();
+  }
+  label() { return 'Read ' + Math.round(this.scrollRatio() * 100) + '%'; }
   atStart() { return this.stage.scrollTop <= 2; }
   atEnd() { return this.stage.scrollTop + this.stage.clientHeight >= this.stage.scrollHeight - 2; }
   listenScroll() {
@@ -592,6 +608,93 @@ function placeAnchors(sec) {
     if (p) a.style.top = 'calc(' + (p.getBoundingClientRect().top - t0) + 'px + ' + a.getAttribute('data-dx-para') + ')';
   });
 }
+/* ----- Cutting a long Word section into real sheets (helpers first, then paginateDocx) ----- */
+const dxMk = (tag, cls) => { const e = document.createElement(tag); e.className = cls; return e; };
+const dxRel = (sec, el) => { const r = el.getBoundingClientRect(), t = sec.getBoundingClientRect().top; return { top: r.top - t, bottom: r.bottom - t }; };
+
+// The lines of a paragraph, measured on the screen: [{ top, bottom }] (px from the top of the section)
+function docxLineBoxes(sec, el) {
+  const hidden = Array.from(el.querySelectorAll('[data-dx-abs]'));
+  hidden.forEach((a) => { a.dataset.dxDisp = a.style.display; a.style.display = 'none'; });
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const t0 = sec.getBoundingClientRect().top;
+  const rects = Array.from(range.getClientRects()).filter((r) => r.height > 2).sort((a, b) => a.top - b.top || a.left - b.left);
+  hidden.forEach((a) => { a.style.display = a.dataset.dxDisp; delete a.dataset.dxDisp; });
+  const lines = [];
+  for (const r of rects) {
+    const top = r.top - t0, bottom = r.bottom - t0, last = lines[lines.length - 1];
+    if (last && top < last.top + (last.bottom - last.top) * 0.6) { last.top = Math.min(last.top, top); last.bottom = Math.max(last.bottom, bottom); }
+    else lines.push({ top, bottom });
+  }
+  // Glyph boxes of neighbouring lines can overlap (single line spacing): use evenly spaced line boxes instead
+  if (lines.length > 1) {
+    const gaps = lines.slice(1).map((l, i) => l.top - lines[i].top).filter((g) => g > 1).sort((a, b) => a - b);
+    const d = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0;
+    if (d) lines.forEach((l) => { if (l.bottom - l.top <= d * 1.3) { const c = (l.top + l.bottom) / 2; l.top = c - d / 2; l.bottom = c + d / 2; } });
+  }
+  return lines;
+}
+
+// Put `el` (with a spacer in front of it) exactly at `target` (px from the top of the section)
+function docxPlaceAt(sec, el, spacer, target) {
+  spacer.style.height = '0px';
+  let t = dxRel(sec, el).top;
+  spacer.style.height = Math.max(0, target - t) + 'px';
+  t = dxRel(sec, el).top;
+  if (Math.abs(t - target) > 0.5) spacer.style.height = Math.max(0, parseFloat(spacer.style.height) + target - t) + 'px';
+}
+
+// The things that are moved as one piece: paragraphs, table rows, other blocks (text in columns stays whole)
+function docxUnits(articles) {
+  const units = [];
+  for (const art of articles) {
+    if (art.style.columnCount && art.style.columnCount !== '1') { units.push({ kind: 'block', box: art, src: art, off: 0 }); continue; }
+    for (const el of Array.from(art.children)) {
+      if (el.tagName === 'TABLE') Array.from(el.rows).forEach((tr) => units.push({ kind: 'row', box: tr }));
+      else units.push({ kind: el.tagName === 'P' ? 'p' : 'block', box: el, src: el, off: 0 });
+    }
+  }
+  return units;
+}
+const docxIsHeading = (u) => u.kind === 'p' && /heading|title|заголов/i.test(u.box.className + ' ' + (u.box.getAttribute('data-style') || ''));
+
+// A paragraph is cut in two: the first part stays (clipped to hA), the second is a clipped copy (hB) that starts the next sheet. Returns { clone, wrap, spacer, mb }
+function docxSplitParagraph(u, hA, hB) {
+  const clone = u.src.cloneNode(true);
+  clone.removeAttribute('id');
+  clone.querySelectorAll('[id]').forEach((e) => e.removeAttribute('id'));
+  clone.querySelectorAll('[data-dx-abs]').forEach((e) => e.remove());
+  clone.classList.add('dx-clone');
+  const mb = u.mb !== undefined ? u.mb : (parseFloat(getComputedStyle(u.box).marginBottom) || 0);
+  Object.assign(clone.style, { marginTop: (u.off - hA) + 'px', marginBottom: '0px', boxSizing: 'border-box' });
+  const wrap = dxMk('div', 'dx-part');
+  Object.assign(wrap.style, { overflow: 'hidden', height: hB + 'px', marginBottom: mb + 'px' });
+  wrap.appendChild(clone);
+  const spacer = dxMk('div', 'dx-sp');
+  Object.assign(u.box.style, { boxSizing: 'border-box', height: hA + 'px', overflow: 'hidden', marginBottom: '0px' });
+  u.box.after(spacer, wrap);
+  return { clone, wrap, spacer, mb };
+}
+
+// A whole unit moves to the next sheet (a table row gets a spacer row)
+function docxMoveToNextSheet(sec, u, target) {
+  const spacer = u.kind === 'row' ? dxMk('tr', 'dx-sp') : dxMk('div', 'dx-sp');
+  if (u.kind === 'row') {
+    const td = document.createElement('td');
+    td.colSpan = 99; td.style.cssText = 'padding:0;border:0;height:0';
+    spacer.appendChild(td);
+  } else u.box.style.marginTop = '0px';
+  u.box.before(spacer);
+  if (u.kind === 'row') {
+    const td = spacer.firstChild;
+    const t0 = dxRel(sec, u.box).top;
+    td.style.height = Math.max(0, target - t0) + 'px';
+    const t1 = dxRel(sec, u.box).top;
+    if (Math.abs(t1 - target) > 0.5) td.style.height = Math.max(0, parseFloat(td.style.height) + target - t1) + 'px';
+  } else docxPlaceAt(sec, u.box, spacer, target);
+}
+
 function paginateDocx(sec, P) {
   const articles = Array.from(sec.querySelectorAll(':scope > article'));
   if (!articles.length) return 1;
@@ -600,54 +703,11 @@ function paginateDocx(sec, P) {
   const padT = parseFloat(cs.paddingTop) || 0, padB = parseFloat(cs.paddingBottom) || 0;
   const G = DOCX_GAP, pitch = P + G;
   if (P - padT - padB < 120) return 1;
-  const secTop = () => sec.getBoundingClientRect().top;
-  const rel = (el) => { const r = el.getBoundingClientRect(), t = secTop(); return { top: r.top - t, bottom: r.bottom - t }; };
+  const rel = (el) => dxRel(sec, el);
   const contentTop = (k) => k * pitch + padT;
   const contentBottom = (k) => k * pitch + P - padB;
 
-  // The lines of a paragraph, measured on the screen: [{ top, bottom }]
-  function lineBoxes(el) {
-    const hidden = Array.from(el.querySelectorAll('[data-dx-abs]'));
-    hidden.forEach((a) => { a.dataset.dxDisp = a.style.display; a.style.display = 'none'; });
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const t0 = secTop();
-    const rects = Array.from(range.getClientRects()).filter((r) => r.height > 2).sort((a, b) => a.top - b.top || a.left - b.left);
-    hidden.forEach((a) => { a.style.display = a.dataset.dxDisp; delete a.dataset.dxDisp; });
-    const lines = [];
-    for (const r of rects) {
-      const top = r.top - t0, bottom = r.bottom - t0, last = lines[lines.length - 1];
-      if (last && top < last.top + (last.bottom - last.top) * 0.6) { last.top = Math.min(last.top, top); last.bottom = Math.max(last.bottom, bottom); }
-      else lines.push({ top, bottom });
-    }
-    // Glyph boxes of neighbouring lines can overlap (single line spacing): use evenly spaced line boxes instead
-    if (lines.length > 1) {
-      const gaps = lines.slice(1).map((l, i) => l.top - lines[i].top).filter((g) => g > 1).sort((a, b) => a - b);
-      const d = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0;
-      if (d) lines.forEach((l) => { if (l.bottom - l.top <= d * 1.3) { const c = (l.top + l.bottom) / 2; l.top = c - d / 2; l.bottom = c + d / 2; } });
-    }
-    return lines;
-  }
-  const mk = (tag, cls) => { const e = document.createElement(tag); e.className = cls; return e; };
-  // Put `el` (with a spacer in front of it) exactly at `target` (px from the top of the section)
-  function placeAt(el, spacer, target) {
-    spacer.style.height = '0px';
-    let t = rel(el).top;
-    spacer.style.height = Math.max(0, target - t) + 'px';
-    t = rel(el).top;
-    if (Math.abs(t - target) > 0.5) spacer.style.height = Math.max(0, parseFloat(spacer.style.height) + target - t) + 'px';
-  }
-
-  const units = [];
-  for (const art of articles) {
-    if (art.style.columnCount && art.style.columnCount !== '1') { units.push({ kind: 'block', box: art, src: art, off: 0 }); continue; }   // text in columns stays whole
-    for (const el of Array.from(art.children)) {
-      if (el.tagName === 'TABLE') Array.from(el.rows).forEach((tr) => units.push({ kind: 'row', box: tr }));
-      else units.push({ kind: el.tagName === 'P' ? 'p' : 'block', box: el, src: el, off: 0 });
-    }
-  }
-  const isHeading = (u) => u.kind === 'p' && /heading|title|заголов/i.test(u.box.className + ' ' + (u.box.getAttribute('data-style') || ''));
-
+  const units = docxUnits(articles);
   let k = 0;
   for (let i = 0; i < units.length; i++) {
     let u = units[i];
@@ -656,14 +716,14 @@ function paginateDocx(sec, P) {
       const atTop = r.top <= contentTop(k) + 2;
       let fits = r.bottom <= bottom + 0.5;
       // a heading must not be the last thing on a sheet: its first line of text has to fit as well
-      if (fits && isHeading(u) && i + 1 < units.length && !atTop) {
-        const nx = units[i + 1], nb = nx.kind === 'p' ? (lineBoxes(nx.box)[0] || rel(nx.box)).bottom : rel(nx.box).bottom;
+      if (fits && docxIsHeading(u) && i + 1 < units.length && !atTop) {
+        const nx = units[i + 1], nb = nx.kind === 'p' ? (docxLineBoxes(sec, nx.box)[0] || rel(nx.box)).bottom : rel(nx.box).bottom;
         if (nb > bottom + 0.5) fits = false;
       }
       if (fits) break;
 
       if (u.kind === 'p') {
-        const all = lineBoxes(u.src), br = rel(u.box);
+        const all = docxLineBoxes(sec, u.src), br = rel(u.box);
         const lines = all.filter((l) => l.top >= br.top - 1 && l.top < br.bottom - 1);
         const L = lines.length;
         let m = lines.filter((l) => l.bottom <= bottom + 0.5).length;
@@ -672,50 +732,24 @@ function paginateDocx(sec, P) {
         if (m >= 1 && m < L) {                              // split between line m-1 and line m
           const cut = (lines[m - 1].bottom + lines[m].top) / 2;
           const hA = cut - br.top, hB = br.bottom - cut;
-          const clone = u.src.cloneNode(true);
-          clone.removeAttribute('id');
-          clone.querySelectorAll('[id]').forEach((e) => e.removeAttribute('id'));
-          clone.querySelectorAll('[data-dx-abs]').forEach((e) => e.remove());
-          clone.classList.add('dx-clone');
-          const mb = u.mb !== undefined ? u.mb : (parseFloat(getComputedStyle(u.box).marginBottom) || 0);
-          Object.assign(clone.style, { marginTop: (u.off - hA) + 'px', marginBottom: '0px', boxSizing: 'border-box' });
-          const wrap = mk('div', 'dx-part');
-          Object.assign(wrap.style, { overflow: 'hidden', height: hB + 'px', marginBottom: mb + 'px' });
-          wrap.appendChild(clone);
-          const spacer = mk('div', 'dx-sp');
-          Object.assign(u.box.style, { boxSizing: 'border-box', height: hA + 'px', overflow: 'hidden', marginBottom: '0px' });
-          u.box.after(spacer, wrap);
+          const part = docxSplitParagraph(u, hA, hB);
           k++;
-          placeAt(wrap, spacer, contentTop(k));
-          u = units[i] = { kind: 'p', box: wrap, src: clone, off: u.off - hA, mb };
+          docxPlaceAt(sec, part.wrap, part.spacer, contentTop(k));
+          u = units[i] = { kind: 'p', box: part.wrap, src: part.clone, off: u.off - hA, mb: part.mb };
           continue;
         }
         if (m === 0 && atTop) break;                        // does not fit even on an empty sheet: leave it
       } else if (atTop) break;                              // taller than a whole sheet: leave it
 
-      // move the whole unit to the next sheet
-      const spacer = u.kind === 'row' ? mk('tr', 'dx-sp') : mk('div', 'dx-sp');
-      if (u.kind === 'row') {
-        const td = document.createElement('td');
-        td.colSpan = 99; td.style.cssText = 'padding:0;border:0;height:0';
-        spacer.appendChild(td);
-      } else u.box.style.marginTop = '0px';
-      u.box.before(spacer);
       k++;
-      if (u.kind === 'row') {
-        const td = spacer.firstChild;
-        const t0 = rel(u.box).top;
-        td.style.height = Math.max(0, contentTop(k) - t0) + 'px';
-        const t1 = rel(u.box).top;
-        if (Math.abs(t1 - contentTop(k)) > 0.5) td.style.height = Math.max(0, parseFloat(td.style.height) + contentTop(k) - t1) + 'px';
-      } else placeAt(u.box, spacer, contentTop(k));
+      docxMoveToNextSheet(sec, u, contentTop(k));
     }
   }
   const pages = k + 1;
   if (pages > 1) {
     sec.style.minHeight = (pages * P + k * G) + 'px';
     for (let j = 0; j < k; j++) {
-      const band = mk('div', 'dx-gap');
+      const band = dxMk('div', 'dx-gap');
       Object.assign(band.style, { top: (j * pitch + P) + 'px', height: G + 'px' });
       sec.appendChild(band);
     }
@@ -726,6 +760,33 @@ function paginateDocx(sec, P) {
 }
 
 /* ----- DOCX: one long scrolling document ----- */
+/* A single paragraph of hundreds of thousands of characters (a whole book pasted as one paragraph) makes the page layout crawl or freeze:
+   100 000 characters take about 8 s, 300 000 never finish. Above DOCX_PARA_LIMIT the rest of that paragraph is left out. Returns { buf, cut } (cut = characters left out). */
+const DOCX_PARA_LIMIT = 30000;
+async function docxTrimLong(buf) {
+  try {
+    const zip = await JSZip.loadAsync(buf);
+    const part = zip.file('word/document.xml');
+    if (!part) return { buf, cut: 0 };
+    let xml = await part.async('string'), cut = 0;
+    if (xml.length < DOCX_PARA_LIMIT) return { buf, cut: 0 };
+    xml = xml.replace(/<w:p[ >][\s\S]*?<\/w:p>/g, (p) => {
+      if (p.length < DOCX_PARA_LIMIT) return p;
+      let seen = 0;
+      return p.replace(/(<w:t(?: [^>]*)?>)([^<]*)(<\/w:t>)/g, (m, a, t, c) => {
+        if (seen >= DOCX_PARA_LIMIT) { cut += t.length; return a + c; }
+        const room = DOCX_PARA_LIMIT - seen;
+        if (t.length <= room) { seen += t.length; return m; }
+        cut += t.length - room; seen = DOCX_PARA_LIMIT;
+        return a + t.slice(0, room) + '…' + c;
+      });
+    });
+    if (!cut) return { buf, cut: 0 };
+    zip.file('word/document.xml', xml);
+    return { buf: await zip.generateAsync({ type: 'arraybuffer', compression: 'STORE' }), cut };
+  } catch (err) { console.warn('Long paragraph check skipped', err); return { buf, cut: 0 }; }
+}
+
 class DocxViewer extends ScrollViewer {
   constructor(...args) {
     super(...args);
@@ -738,6 +799,10 @@ class DocxViewer extends ScrollViewer {
     let buf = await file.arrayBuffer();
     // charts, shapes, SmartArt and Symbol bullets are turned into pictures / plain characters first (never fatal)
     try { await lib('office'); buf = await OFC.docxPrepare(buf); } catch (err) { console.warn('Word extras skipped', err); }
+    const trimmed = await docxTrimLong(buf);
+    buf = trimmed.buf;
+    // (a moment later, so the "Press Esc" hint that comes with every first view does not replace it)
+    if (trimmed.cut) setTimeout(() => { if (V.driver === this) showToast('One paragraph is extremely long: ' + trimmed.cut.toLocaleString('en-US') + ' characters at its end are not shown, so the page stays fast.', 8000); }, 2500);
     this.host = h('div', 'docx-host');
     this.put(this.host);
     await docx.renderAsync(buf, this.host, null, {
@@ -845,14 +910,6 @@ class TextViewer extends ScrollViewer {
     this.refit();
   }
   format(text) { return { text, note: '' }; }
-  refit() {
-    if (!this.host) return;
-    const before = this.scrollRatio();
-    this.host.style.zoom = this.view.zoom;
-    this.stage.scrollTop = before * (this.stage.scrollHeight - this.stage.clientHeight);
-    this.onChange();
-  }
-  label() { return 'Read ' + Math.round(this.scrollRatio() * 100) + '%'; }
 }
 
 // The spreadsheet viewer and the newer formats (xlsx, odp, odt, rtf, doc, ppt, heic, media, zip, json, epub) add themselves from app/modules/fmt-*.js and legacy.js

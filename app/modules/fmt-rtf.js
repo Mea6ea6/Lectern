@@ -20,9 +20,56 @@ function rtfDecoder(codepage) {
 }
 
 // Turns RTF bytes into HTML elements appended to `root`. Returns the plain text length (for statistics).
-function rtfRender(bytes, root) {
+// The RTF bytes as one string (in pieces: String.fromCharCode cannot take a huge array at once)
+function rtfSource(bytes) {
   let src = '';
   for (let i = 0; i < bytes.length; i += 32768) src += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+  return src;
+}
+
+// The control word that starts at src[i] (the letters after the backslash), its number if it has one, and where the next thing starts
+function rtfReadWord(src, i) {
+  const n = src.length;
+  let j = i;
+  while (j < n && /[a-zA-Z]/.test(src[j])) j++;
+  const word = src.slice(i, j);
+  let k = j, param = null;
+  if (src[k] === '-' || /\d/.test(src[k] || '')) {
+    let m = k;
+    if (src[m] === '-') m++;
+    while (m < n && /\d/.test(src[m])) m++;
+    param = parseInt(src.slice(k, m), 10);
+    k = m;
+  }
+  if (src[k] === ' ') k++;                 // one space after a control word belongs to it
+  return { word, param, next: k };
+}
+
+// Paragraph look from the current formatting state (twips → px: /15)
+function rtfParagraphCss(state) {
+  const css = [];
+  if (state.align) css.push('text-align:' + state.align);
+  if (state.li) css.push('margin-left:' + (state.li / 15).toFixed(1) + 'px');
+  if (state.fi) css.push('text-indent:' + (state.fi / 15).toFixed(1) + 'px');
+  if (state.sa) css.push('margin-bottom:' + Math.min(state.sa / 15, 40).toFixed(1) + 'px');
+  if (state.sb) css.push('margin-top:' + Math.min(state.sb / 15, 40).toFixed(1) + 'px');
+  return css.join(';');
+}
+
+// Look of a piece of text (bold, italic, underline, colour, size) from the current formatting state
+function rtfRunCss(state, colors) {
+  const css = [];
+  if (state.b) css.push('font-weight:700');
+  if (state.i) css.push('font-style:italic');
+  const deco = [state.u ? 'underline' : '', state.s ? 'line-through' : ''].filter(Boolean).join(' ');
+  if (deco) css.push('text-decoration:' + deco);
+  if (state.color && colors[state.color]) css.push('color:' + colors[state.color]);
+  if (state.size) css.push('font-size:' + (state.size / 2 * 96 / 72).toFixed(1) + 'px');
+  return css.join(';');
+}
+
+function rtfRender(bytes, root) {
+  const src = rtfSource(bytes);
   if (!/^\s*\{\\rtf/.test(src)) throw friendly('This is not a valid RTF file', 'The file does not start like an RTF document. It may be a different format with the wrong extension.');
 
   let ansiCp = 1252;
@@ -52,13 +99,7 @@ function rtfRender(bytes, root) {
       container = cell;
     } else if (table) closeTable();
     paragraph = h('p');
-    const css = [];
-    if (state.align) css.push('text-align:' + state.align);
-    if (state.li) css.push('margin-left:' + (state.li / 15).toFixed(1) + 'px');
-    if (state.fi) css.push('text-indent:' + (state.fi / 15).toFixed(1) + 'px');
-    if (state.sa) css.push('margin-bottom:' + Math.min(state.sa / 15, 40).toFixed(1) + 'px');
-    if (state.sb) css.push('margin-top:' + Math.min(state.sb / 15, 40).toFixed(1) + 'px');
-    paragraph.style.cssText = css.join(';');
+    paragraph.style.cssText = rtfParagraphCss(state);
     container.appendChild(paragraph);
   };
   const endParagraph = () => {
@@ -73,14 +114,7 @@ function rtfRender(bytes, root) {
     const plain = !state.b && !state.i && !state.u && !state.s && !state.color && !state.size;
     if (plain) { paragraph.appendChild(document.createTextNode(text)); return; }
     const span = h('span', '', text);
-    const css = [];
-    if (state.b) css.push('font-weight:700');
-    if (state.i) css.push('font-style:italic');
-    const deco = [state.u ? 'underline' : '', state.s ? 'line-through' : ''].filter(Boolean).join(' ');
-    if (deco) css.push('text-decoration:' + deco);
-    if (state.color && colors[state.color]) css.push('color:' + colors[state.color]);
-    if (state.size) css.push('font-size:' + (state.size / 2 * 96 / 72).toFixed(1) + 'px');
-    span.style.cssText = css.join(';');
+    span.style.cssText = rtfRunCss(state, colors);
     paragraph.appendChild(span);
   };
   const flushBytes = () => {
@@ -113,19 +147,8 @@ function rtfRender(bytes, root) {
       const c = src[i];
       if (c === undefined) break;
       if (/[a-zA-Z]/.test(c)) {
-        let j = i;
-        while (j < n && /[a-zA-Z]/.test(src[j])) j++;
-        const word = src.slice(i, j);
-        let k = j, param = null;
-        if (src[k] === '-' || /\d/.test(src[k] || '')) {
-          let m = k;
-          if (src[m] === '-') m++;
-          while (m < n && /\d/.test(src[m])) m++;
-          param = parseInt(src.slice(k, m), 10);
-          k = m;
-        }
-        if (src[k] === ' ') k++;                 // one space after a control word belongs to it
-        i = k;
+        const { word, param, next } = rtfReadWord(src, i);
+        i = next;
 
         if (groupFirst || starGroup) {
           if (starGroup || RTF_SKIP_GROUPS.has(word)) {
@@ -260,16 +283,11 @@ class RtfViewer extends ScrollViewer {
     this.refit();
   }
 
-  refit() {
-    if (!this.host) return;
-    const before = this.scrollRatio();
-    const free = this.free();
-    const byWidth = free.w / this.natural;
-    this.host.style.zoom = Math.min(this.view.fit === 'width' ? byWidth : Math.min(byWidth, 1.2), 3) * this.view.zoom;
-    this.stage.scrollTop = before * (this.stage.scrollHeight - this.stage.clientHeight);
-    this.onChange();
+  // How big the text is drawn (fit to width, then the person's zoom)
+  scale() {
+    const byWidth = this.free().w / this.natural;
+    return Math.min(this.view.fit === 'width' ? byWidth : Math.min(byWidth, 1.2), 3) * this.view.zoom;
   }
-  label() { return 'Read ' + Math.round(this.scrollRatio() * 100) + '%'; }
 
   static async thumb(entry) {
     const bytes = new Uint8Array(await entry.file.slice(0, 200000).arrayBuffer());

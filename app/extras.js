@@ -197,6 +197,10 @@ $('mNotes').onclick = () => { closeMenu(); notesToggle(); };
 
 
 /* ----- "From phone" (loaded only when the button is pressed: app/modules/phone.js) ----- */
+// No internet: the button is not offered (the phone and the screen both need it)
+function syncPhoneButtons() { $('btnPhone').hidden = $('btnPhone2').hidden = !navigator.onLine; }
+window.addEventListener('online', syncPhoneButtons); window.addEventListener('offline', syncPhoneButtons);
+syncPhoneButtons();
 $('btnPhone').onclick = $('btnPhone2').onclick = async () => {
   try { await lib('phone'); phoneOpen(); }
   catch (err) { console.error(err); showToast('This part of Lectern could not be loaded. Check that the whole Lectern folder was copied.', 3500); }

@@ -26,10 +26,16 @@ const sha = (buf) => crypto.createHash('sha1').update(buf).digest('hex');
     docx: path.join(root, 'tests/fixtures/charts-shapes.docx'),
     big: path.join(tmp, 'big-video.mp4'),
     bad: path.join(tmp, 'program.exe'),
+    huge: path.join(tmp, 'huge-video.mp4'),
+    dropme: path.join(tmp, 'cancel-me.pdf'),
+    mid: path.join(tmp, 'dropped-line.mp4'),
   };
   if (!fs.existsSync(files.docx)) files.docx = fs.readdirSync(path.join(root, 'tests/fixtures')).map((n) => path.join(root, 'tests/fixtures', n)).find((n) => n.endsWith('.docx'));
   fs.writeFileSync(files.big, crypto.randomBytes(25 * 1024 * 1024));
   fs.writeFileSync(files.bad, 'MZ not a lesson');
+  fs.writeFileSync(files.huge, crypto.randomBytes(60 * 1024 * 1024));
+  fs.writeFileSync(files.mid, crypto.randomBytes(40 * 1024 * 1024));
+  fs.copyFileSync(files.pdf, files.dropme);
   const { chromium } = require('playwright');
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -81,6 +87,36 @@ const sha = (buf) => crypto.createHash('sha1').update(buf).digest('hex');
       const hash = await board.evaluate(async (name) => { const e = state.files.find((x) => x.name === name); const b = new Uint8Array(await e.file.arrayBuffer()); const d = await crypto.subtle.digest('SHA-1', b); return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, '0')).join(''); }, n);
       check(n + ' arrived byte for byte', hash === sha(fs.readFileSync(f)));
     }
+    // a waiting file can be taken back, and so can one that is on its way
+    await phone.evaluate(() => document.getElementById('list').replaceChildren());      // start with an empty list
+    await phone.setInputFiles('#inDocs', [files.huge, files.dropme]);
+    await phone.waitForFunction(() => document.querySelectorAll('#list li').length === 2, null, { timeout: 60000 });
+    await phone.locator('#list li', { hasText: 'cancel-me.pdf' }).locator('.x').click();
+    check('a waiting file shows "Cancelled"', /Cancelled/.test(await phone.locator('#list li', { hasText: 'cancel-me.pdf' }).locator('.st').textContent()));
+    await phone.waitForFunction(() => { const li = [...document.querySelectorAll('#list li')].find((l) => l.textContent.includes('huge-video')); return li && /^[1-9]\d?%$/.test(li.querySelector('.st').textContent); }, null, { timeout: 60000 });
+    await phone.locator('#list li', { hasText: 'huge-video.mp4' }).locator('.x').click();
+    check('a file on its way can be stopped', /Cancelled/.test(await phone.locator('#list li', { hasText: 'huge-video.mp4' }).locator('.st').textContent()));
+    await board.waitForFunction(() => document.body.innerText.includes('Cancelled on the phone'), null, { timeout: 15000 });
+    const afterCancel = await board.evaluate(() => state.files.map((e) => e.name));
+    check('neither cancelled file reached the screen, and the screen says so', !afterCancel.includes('cancel-me.pdf') && !afterCancel.includes('huge-video.mp4'));
+
+    // the line drops while a file is being sent: the phone reconnects by itself, the screen does not ask Allow again, the file arrives whole
+    await phone.setInputFiles('#inDocs', [files.mid]);
+    await phone.waitForFunction(() => { const li = [...document.querySelectorAll('#list li')].find((l) => l.textContent.includes('dropped-line')); return li && /^(?:[1-9]|[1-4]\d)%$/.test(li.querySelector('.st').textContent); }, null, { timeout: 60000 });
+    await board.evaluate(() => PHONE.conn.close());
+    await phone.waitForFunction(() => { const li = [...document.querySelectorAll('#list li')].find((l) => l.textContent.includes('dropped-line')); return li && /Sent/.test(li.querySelector('.st').textContent); }, null, { timeout: 90000 });
+    check('after a dropped line the phone reconnects and finishes the file', true);
+    check('the screen did not ask "Allow" again', !(await board.evaluate(() => document.body.innerText.includes('wants to send files'))));
+    const hashMid = await board.evaluate(async () => { const e = state.files.find((x) => x.name === 'dropped-line.mp4'); const b = new Uint8Array(await e.file.arrayBuffer()); const d = await crypto.subtle.digest('SHA-1', b); return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, '0')).join(''); });
+    check('the resent file arrived byte for byte', hashMid === sha(fs.readFileSync(files.mid)));
+    // drag and drop onto the phone page (a computer)
+    const pdfB64 = fs.readFileSync(files.pdf).toString('base64');
+    await phone.evaluate((b64) => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'dropped-here.pdf', { type: 'application/pdf' })); document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }, pdfB64);
+    await phone.waitForFunction(() => { const li = [...document.querySelectorAll('#list li')].find((l) => l.textContent.includes('dropped-here')); return li && /Sent/.test(li.querySelector('.st').textContent); }, null, { timeout: 30000 });
+    check('a file dropped on the page is sent', await board.evaluate(() => state.files.some((e) => e.name === 'dropped-here.pdf')));
+    // the phone keeps its own log
+    const plog = await phone.evaluate(() => localStorage.getItem('lecternSendLog') || '');
+    check('the phone log knows about the connection, the drop and the sent files', /"k":"connected"/.test(plog) && /line-lost/.test(plog) && /"k":"sent"/.test(plog) && !/dropped-line|huge-video|cancel-me/.test(plog));
     // a second phone while the first is connected
     const phone2 = await ctx.newPage();
     await phone2.goto(base + '/send/#' + code);

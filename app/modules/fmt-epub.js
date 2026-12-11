@@ -207,13 +207,6 @@ class EpubViewer extends ScrollViewer {
   atEnd() { return this.cur >= this.count - 1 && this.stage.scrollTop + this.stage.clientHeight >= this.stage.scrollHeight - 2; }
   currentIndex() { return this.cur; }
 
-  refit() {
-    if (!this.host) return;
-    const before = this.scrollRatio();
-    this.host.style.zoom = this.view.zoom;
-    this.stage.scrollTop = before * (this.stage.scrollHeight - this.stage.clientHeight);
-    this.onChange();
-  }
 
   async renderThumb(i, el) {
     const s = this.book.spine[i];

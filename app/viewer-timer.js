@@ -96,6 +96,57 @@ TD.el.addEventListener('click', (e) => { const b = e.target.closest('button'); i
 document.querySelectorAll('.timer-pill').forEach((p) => { p.onclick = openTimerDialog; });
 $('mTimer').onclick = openTimerDialog;
 
+// ▲ / ▼ above and below a field. Held down, they repeat. step(i, d) changes field i by d.
+function timerStepButton(i, d, step) {
+  const b = h('button', 'timer-step');
+  b.type = 'button';
+  b.setAttribute('aria-label', (d > 0 ? 'More ' : 'Less ') + ['hours', 'minutes', 'seconds'][i]);
+  b.appendChild(icon(d > 0 ? 'i-chev-up' : 'i-chev'));
+  let wait = 0, rep = 0;
+  const stop = () => { clearTimeout(wait); clearInterval(rep); };
+  b.onpointerdown = () => {
+    stop(); step(i, d);
+    wait = setTimeout(() => { rep = setInterval(() => step(i, d), 80); }, 450);
+  };
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => b.addEventListener(ev, stop));
+  b.onclick = (e) => { if (e.detail === 0) step(i, d); };        // Enter / Space on the keyboard (the mouse and fingers act on pointerdown)
+  b.oncontextmenu = (e) => e.preventDefault();                    // a long press on a touch screen
+  return b;
+}
+
+// The digits: real text fields, so a phone or tablet shows its number pad. ctx = { vals, inputs, step, say, refresh } of the setup window.
+function timerField(i, ctx) {
+  const { vals, inputs, step, say, refresh } = ctx;
+  const el = h('input', 'timer-input');
+  el.type = 'text'; el.inputMode = 'numeric'; el.pattern = '[0-9]*'; el.maxLength = 2;
+  el.autocomplete = 'off'; el.spellcheck = false; el.enterKeyHint = 'done';
+  el.value = pad2(vals[i]);
+  el.setAttribute('aria-label', ['Hours', 'Minutes', 'Seconds'][i]);
+  el.onfocus = () => setTimeout(() => { try { el.select(); } catch (e) { /* fine */ } }, 0);
+  el.onblur = () => { el.value = pad2(vals[i]); };
+  el.onkeydown = (e) => {
+    if (e.key === 'ArrowUp') { e.preventDefault(); step(i, 1); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); step(i, -1); }
+    else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && !/[0-9]/.test(e.key)) {
+      e.preventDefault(); say('Digits only (0–9)', true);       // letters, spaces and symbols never get in
+    }
+  };
+  el.oninput = () => {                                           // paste, a phone keyboard…
+    const raw = el.value;
+    let v = raw.replace(/\D/g, '').slice(0, 2);
+    if (v !== raw) say('Digits only (0–9)', true);
+    let n = v === '' ? 0 : Number(v);
+    if (n > TIMER_MAX[i]) { n = TIMER_MAX[i]; v = String(n); say('The largest value here is ' + n, true); }
+    el.value = v;
+    vals[i] = n;
+    refresh();
+    // two digits typed, or a first digit that can't have a second one: move on to the next field
+    if (v !== '' && i < 2 && (v.length === 2 || n * 10 > TIMER_MAX[i])) inputs[i + 1].focus();
+  };
+  inputs.push(el);
+  return el;
+}
+
 function timerSetupView() {
   const box = h('div', 'timer-box');
   box.appendChild(h('h2', 'modal-title', 'Timer'));
@@ -148,56 +199,7 @@ function timerSetupView() {
     refresh();
   };
 
-  // ▲ / ▼ above and below a field. Held down, they repeat.
-  const stepButton = (i, d) => {
-    const b = h('button', 'timer-step');
-    b.type = 'button';
-    b.setAttribute('aria-label', (d > 0 ? 'More ' : 'Less ') + ['hours', 'minutes', 'seconds'][i]);
-    b.appendChild(icon(d > 0 ? 'i-chev-up' : 'i-chev'));
-    let wait = 0, rep = 0;
-    const stop = () => { clearTimeout(wait); clearInterval(rep); };
-    b.onpointerdown = () => {
-      stop(); step(i, d);
-      wait = setTimeout(() => { rep = setInterval(() => step(i, d), 80); }, 450);
-    };
-    ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => b.addEventListener(ev, stop));
-    b.onclick = (e) => { if (e.detail === 0) step(i, d); };        // Enter / Space on the keyboard (the mouse and fingers act on pointerdown)
-    b.oncontextmenu = (e) => e.preventDefault();                    // a long press on a touch screen
-    return b;
-  };
-
-  // The digits: real text fields, so a phone or tablet shows its number pad
-  const field = (i) => {
-    const el = h('input', 'timer-input');
-    el.type = 'text'; el.inputMode = 'numeric'; el.pattern = '[0-9]*'; el.maxLength = 2;
-    el.autocomplete = 'off'; el.spellcheck = false; el.enterKeyHint = 'done';
-    el.value = pad2(vals[i]);
-    el.setAttribute('aria-label', ['Hours', 'Minutes', 'Seconds'][i]);
-    el.onfocus = () => setTimeout(() => { try { el.select(); } catch (e) { /* fine */ } }, 0);
-    el.onblur = () => { el.value = pad2(vals[i]); };
-    el.onkeydown = (e) => {
-      if (e.key === 'ArrowUp') { e.preventDefault(); step(i, 1); }
-      else if (e.key === 'ArrowDown') { e.preventDefault(); step(i, -1); }
-      else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && !/[0-9]/.test(e.key)) {
-        e.preventDefault(); say('Digits only (0–9)', true);       // letters, spaces and symbols never get in
-      }
-    };
-    el.oninput = () => {                                           // paste, a phone keyboard…
-      const raw = el.value;
-      let v = raw.replace(/\D/g, '').slice(0, 2);
-      if (v !== raw) say('Digits only (0–9)', true);
-      let n = v === '' ? 0 : Number(v);
-      if (n > TIMER_MAX[i]) { n = TIMER_MAX[i]; v = String(n); say('The largest value here is ' + n, true); }
-      el.value = v;
-      vals[i] = n;
-      refresh();
-      // two digits typed, or a first digit that can't have a second one: move on to the next field
-      if (v !== '' && i < 2 && (v.length === 2 || n * 10 > TIMER_MAX[i])) inputs[i + 1].focus();
-    };
-    inputs.push(el);
-    return el;
-  };
-
+  const ctx = { vals, inputs, step, say, refresh };
   // Four rows with the same three columns: labels, ▲, digits, ▼
   const row = (cls) => h('div', 'timer-row ' + cls);
   const labels = row('lab'), ups = row('up'), digits = row('digits'), downs = row('down');
@@ -207,9 +209,9 @@ function timerSetupView() {
       digits.appendChild(h('span', 'timer-colon', ':'));
     }
     labels.appendChild(h('span', 'timer-lab', ['h', 'min', 's'][i]));
-    ups.appendChild(stepButton(i, 1));
-    digits.appendChild(field(i));
-    downs.appendChild(stepButton(i, -1));
+    ups.appendChild(timerStepButton(i, 1, step));
+    digits.appendChild(timerField(i, ctx));
+    downs.appendChild(timerStepButton(i, -1, step));
   }
   box.append(labels, ups, digits, downs, hint);
   say(HINTS[mode]);

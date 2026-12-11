@@ -1,7 +1,7 @@
 /* Lectern service worker — keeps the whole app in the browser, so it opens with no internet at all.
    Generated from sw.template.js by make-sw.py (do not edit sw.js by hand). */
-const CACHE = 'lectern-c5c87d1ead';
-const FILES = [
+const CACHE = 'lectern-d74654c7b5';
+const CORE = [
   "./",
   "Lectern.html",
   "manifest.webmanifest",
@@ -30,16 +30,10 @@ const FILES = [
   "app/fonts/inter-latin-wght-normal.woff2",
   "app/lib/UTIF.js",
   "app/lib/docx-preview.min.js",
-  "app/lib/emf-converter.min.js",
-  "app/lib/heic2any.min.js",
   "app/lib/jszip.min.js",
   "app/lib/pako_inflate.min.js",
-  "app/lib/pdf.min.js",
-  "app/lib/pdf.worker.min.js",
   "app/lib/peerjs.min.js",
-  "app/lib/pptx-preview.umd.js",
   "app/lib/qrcode.js",
-  "app/lib/xlsx.full.min.js",
   "app/modules/fmt-archive.js",
   "app/modules/fmt-common.js",
   "app/modules/fmt-epub.js",
@@ -52,7 +46,6 @@ const FILES = [
   "app/modules/legacy.js",
   "app/modules/office.js",
   "app/modules/phone.js",
-  "app/modules/selftest-data.js",
   "app/modules/selftest.js",
   "icons/apple-touch-icon.png",
   "icons/icon-192.png",
@@ -60,62 +53,47 @@ const FILES = [
   "icons/icon.svg",
   "icons/maskable-512.png",
   "icons/maskable.svg",
-  "send/index.html",
-  "tests/build-edge-cases.py",
-  "tests/build-pptx-fixtures.py",
-  "tests/build-selftest-data.py",
-  "tests/edge.js",
-  "tests/log.js",
-  "tests/phone.js",
-  "tests/presenter.js",
-  "tests/run.js",
-  "tests/send-parity.js",
-  "tests/fixtures/archive.zip",
-  "tests/fixtures/book.epub",
-  "tests/fixtures/broken.docx",
-  "tests/fixtures/charts-shapes.docx",
-  "tests/fixtures/charts-stock-surface.pptx",
-  "tests/fixtures/conditional.xlsx",
-  "tests/fixtures/data.json",
-  "tests/fixtures/empty.pptx",
-  "tests/fixtures/hard-objects.pptx",
-  "tests/fixtures/icons-formulas.xlsx",
-  "tests/fixtures/page.pdf",
-  "tests/fixtures/picture.png",
-  "tests/fixtures/repair-dangling.pptx",
-  "tests/fixtures/repair-ns0.pptx",
-  "tests/fixtures/rtf-named-doc.doc",
-  "tests/fixtures/shapes-smartart.pptx",
-  "tests/fixtures/sheet.ods",
-  "tests/fixtures/sheet.xls",
-  "tests/fixtures/slides.odp",
-  "tests/fixtures/slides.ppt",
-  "tests/fixtures/styles-charts.xlsx",
-  "tests/fixtures/table.csv",
-  "tests/fixtures/table.doc",
-  "tests/fixtures/text.odt",
-  "tests/fixtures/text.rtf",
-  "tests/fixtures/tone.mp3",
-  "tests/fixtures/tone.wav",
-  "tests/fixtures/v1.webm",
-  "tests/pptx-fixtures/hard-objects-1-make.py",
-  "tests/pptx-fixtures/hard-objects-2-post.py",
-  "tests/pptx-fixtures/img/s.emf",
-  "tests/pptx-fixtures/img/s.svg",
-  "tests/pptx-fixtures/img/s.wmf"
-];
+  "send/index.html"
+];          // downloaded when the app is installed
+const LATER = [
+  "app/lib/emf-converter.min.js",
+  "app/lib/heic2any.min.js",
+  "app/lib/pdf.min.js",
+  "app/lib/pdf.worker.min.js",
+  "app/lib/pptx-preview.umd.js",
+  "app/lib/xlsx.full.min.js",
+  "app/modules/selftest-data.js"
+];        // big libraries: fetched quietly one by one afterwards, or when first needed
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(CORE)).then(() => self.skipWaiting()));
 });
 
+// A new version: the big libraries that the old version already had are carried over (they hardly ever change), so a person who goes offline
+// right after an update can still open a PDF. Whatever is missing is fetched later by fill().
+async function carryOver() {
+  const keys = (await caches.keys()).filter((k) => k.startsWith('lectern-') && k !== CACHE);
+  const fresh = await caches.open(CACHE);
+  for (const k of keys) {
+    const old = await caches.open(k);
+    for (const f of LATER) {
+      try { if (!(await fresh.match(f))) { const hit = await old.match(f); if (hit) await fresh.put(f, hit); } } catch (e) { /* fill() will fetch it */ }
+    }
+  }
+  await Promise.all(keys.map((k) => caches.delete(k)));
+}
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('lectern-') && k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil(carryOver().then(() => self.clients.claim()));
 });
+
+// The page asks for this a few seconds after it has started: the rest of the app is stored for offline use, one file at a time
+async function fill() {
+  const cache = await caches.open(CACHE);
+  for (const f of LATER) {
+    try { if (!(await cache.match(f))) await cache.add(f); } catch (e) { /* no network now: next start tries again */ }
+  }
+}
+self.addEventListener('message', (event) => { if (event.data === 'fill') event.waitUntil(fill()); });
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
@@ -125,7 +103,10 @@ self.addEventListener('fetch', (event) => {
     caches.match(req, { ignoreSearch: true }).then((hit) => {
       if (hit) return hit;
       if (req.mode === 'navigate') return caches.match('Lectern.html');     // any address inside the app opens the app
-      return fetch(req);
+      return fetch(req).then((res) => {                     // a big library asked for before the quiet fill reached it: keep it for next time
+        if (res.ok && LATER.some((f) => req.url.endsWith('/' + f))) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+        return res;
+      });
     })
   );
 });

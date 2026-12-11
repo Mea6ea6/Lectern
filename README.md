@@ -191,6 +191,10 @@ Both files are hidden from the file list. When a folder is opened, the newer ent
 
 For a big room: **More → Large interface** makes the buttons, bars and dialogs 25% bigger (the open document itself is not touched). It is remembered between launches.
 
+## From phone: also from a computer, cancel, reconnect
+
+The phone page (`/send/`) also works on a computer: files can be dropped on the page. Every file in the list has a ✕ (a waiting file leaves the line, a file on its way is stopped on the screen too). If the connection drops while sending, the page reconnects by itself, the screen does not ask "Allow" again (same phone, recognised by a random id of that page visit), and the file that was on its way is sent again from the start (three tries). The phone page keeps its own small log (`Save problem log` on the page, no file names inside).
+
 ## Problem log
 
 If something does not open, does not show, or a preview is missing, **More ▸ Save problem log** writes a small text file (`lectern-log-DATE.txt`). Lectern collects it quietly while it is used (the last 300 events, kept in the browser): script errors, files that failed to load, files that could not be opened or opened slowly, thumbnails that could not be made, From-phone connection problems, and a count of files opened / failed per type. The top of the file says which browser, screen and address type it was.

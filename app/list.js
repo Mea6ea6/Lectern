@@ -484,6 +484,10 @@ const M = { el: $('modal'), body: $('modalBody'), onEnter: null, spaceCloses: fa
 function openModal(content, opts) {
   M.body.className = 'modal-card' + (opts && opts.cls ? ' ' + opts.cls : '');
   M.body.replaceChildren(content);
+  // a screen reader announces the window by its own title (the same dialog element serves the queue, recent files, details…)
+  const title = content.querySelector && content.querySelector('.modal-title, .info-name, h2');
+  if (title) { title.id = 'modalTitle'; M.body.setAttribute('aria-labelledby', 'modalTitle'); M.body.removeAttribute('aria-label'); }
+  else { M.body.removeAttribute('aria-labelledby'); M.body.setAttribute('aria-label', 'Window'); }
   M.onEnter = (opts && opts.onEnter) || null;
   M.spaceCloses = !!(opts && opts.spaceCloses);
   M.el.hidden = false;

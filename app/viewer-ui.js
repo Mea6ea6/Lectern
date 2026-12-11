@@ -391,6 +391,12 @@ function updateBar() {
   $('vInk').disabled = !ready || !d.canDraw;
   $('vInk').setAttribute('aria-pressed', String(!!(window.Pen && Pen.on)));
   Marks.refresh();
+  // What this file cannot do is not shown (one picture, one text page): no greyed-out first / last / overview / bookmark / progress bar
+  const single = ready && !d.isMedia && d.count <= 1 && !(d instanceof ScrollViewer);
+  const lonely = single && !prevFile && !nextFile;                       // no other page and no other file to go to
+  ['vFirst', 'vLast', 'vOverview', 'vMark'].forEach((id) => { $(id).hidden = single; });
+  ['vPrev', 'vNext', 'vPos', 'vSidePrev', 'vSideNext'].forEach((id) => { $(id).hidden = lonely; });
+  $('vScrub').hidden = single;
   notesRefresh();
   if (typeof syncPresenterItem === 'function') syncPresenterItem();
   linkPush();

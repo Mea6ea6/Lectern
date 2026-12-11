@@ -9,7 +9,11 @@ class XlsxViewer extends BaseViewer {
   async open(file) {
     await lib('xlsx');
     const buf = await file.arrayBuffer();
-    this.wb = XLSX.read(buf, { type: 'array' });
+    // A big CSV / TSV is read only as far as the screen needs (300 000 rows would cost hundreds of MB): the first rows at once, 50 000 more on request
+    this.isCsv = /\.(csv|tsv)$/i.test(file.name || '');
+    this.csvCap = 20000;
+    this.csvBuf = this.isCsv ? buf : null;
+    this.wb = XLSX.read(buf, this.isCsv ? { type: 'array', sheetRows: this.csvCap + 1 } : { type: 'array' });
     this.names = this.wb.SheetNames;
     this.decor = null;                       // cell colours, column widths, pictures and charts (only for real .xlsx files)
     try {
@@ -104,8 +108,13 @@ class XlsxViewer extends BaseViewer {
 
   buildTable(ws) {
     const MAX_ROWS = 2000, MAX_COLS = 80;
-    const all = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '', blankrows: true });
-    const rows = all.slice(0, MAX_ROWS);
+    // Only the rows that are drawn are turned into text (the first MAX_ROWS now, the next ones when "Show more" is pressed)
+    const ref = XLSX.utils.decode_range(ws['!ref']);
+    let total = ref.e.r - ref.s.r + 1;
+    const truncated = !!this.isCsv && total > this.csvCap;           // the CSV has more rows than were read
+    if (truncated) total = this.csvCap;
+    const chunk = (from, to) => XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '', blankrows: true, range: { s: { r: ref.s.r + from, c: ref.s.c }, e: { r: ref.s.r + to - 1, c: ref.e.c } } });
+    const rows = chunk(0, Math.min(MAX_ROWS, total));
     let cols = 0;
     for (const r of rows) cols = Math.max(cols, r.length);
     cols = Math.min(cols, MAX_COLS);
@@ -184,22 +193,32 @@ class XlsxViewer extends BaseViewer {
     const frag = document.createDocumentFragment();
     frag.appendChild(table);
     let shown = MAX_ROWS;
-    if (all.length > MAX_ROWS || cols >= MAX_COLS) {
+    if (total > MAX_ROWS || truncated || cols >= MAX_COLS) {
       const note = h('div', 'sheet-note');
-      const text = () => 'Showing the first ' + Math.min(all.length, shown) + ' of ' + all.length + ' rows' + (cols >= MAX_COLS ? ' and ' + cols + ' columns' : '') + '. ';
+      const nf = (n) => n.toLocaleString('en-US');
+      const text = () => 'Showing the first ' + nf(Math.min(total, shown)) + (truncated ? ' rows of a bigger file' : ' of ' + nf(total) + ' rows') + (cols >= MAX_COLS ? ' and ' + cols + ' columns' : '') + '. ';
       note.textContent = text();
-      if (all.length > MAX_ROWS) {
-        const more = h('button', 'btn-link', 'Show ' + Math.min(MAX_ROWS, all.length - shown) + ' more rows');
-        more.type = 'button';
-        more.addEventListener('click', () => {
-          const to = Math.min(all.length, shown + MAX_ROWS);
-          for (let r = shown; r < to; r++) buildRow(all[r], r);
-          shown = to;
-          note.firstChild.textContent = text();
-          if (shown >= all.length) more.remove(); else more.textContent = 'Show ' + Math.min(MAX_ROWS, all.length - shown) + ' more rows';
-        });
-        note.appendChild(more);
-      }
+      const more = h('button', 'btn-link', '');
+      more.type = 'button';
+      const label = () => {
+        if (shown < total) { more.textContent = 'Show ' + nf(Math.min(MAX_ROWS, total - shown)) + ' more rows'; return true; }
+        if (truncated) { more.textContent = 'Load 50,000 more rows'; return true; }
+        return false;
+      };
+      more.addEventListener('click', () => {
+        if (shown >= total) {                                          // everything read so far is shown: read further into the file
+          this.csvCap += 50000;
+          this.wb = XLSX.read(this.csvBuf, { type: 'array', sheetRows: this.csvCap + 1 });
+          this.show();
+          return;
+        }
+        const to = Math.min(total, shown + MAX_ROWS);
+        chunk(shown, to).forEach((row, i) => buildRow(row, shown + i));
+        shown = to;
+        note.firstChild.textContent = text();
+        if (!label()) more.remove();
+      });
+      if (label()) note.appendChild(more);
       frag.appendChild(note);
     }
     return frag;

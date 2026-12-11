@@ -28,6 +28,7 @@
 const PHONE_URL = 'https://lectern-wheat.vercel.app/send/';
 const PHONE_MAX_BYTES = 500 * 1024 * 1024;       // per file
 const PHONE_MAX_FILES = 40;                      // per visit of the popup
+const PHONE_MAX_TOTAL = 1.5 * 1024 * 1024 * 1024;   // all files of one visit together: they are kept in memory
 const PHONE = { peer: null, conn: null, code: '', view: '', files: [], phoneName: '', helloTimer: 0, openTimer: 0, token: 0 };
 
 // The settings of the handshake service. A test can point it at its own server with localStorage.lecternPeer = '{"host":"localhost","port":9000,"path":"/"}'
@@ -65,7 +66,7 @@ function phoneStop() {
   try { if (PHONE.peer) PHONE.peer.destroy(); } catch (e) { /* already gone */ }
   PHONE.peer = PHONE.conn = null;
   PHONE.files = [];
-  PHONE.phoneName = '';
+  PHONE.phoneName = ''; PHONE.sid = ''; PHONE.phoneEver = false;
 }
 
 /* ----- Getting a code ----- */
@@ -113,12 +114,19 @@ function phoneListen(code, token) {
 /* ----- A phone connects ----- */
 function phoneOnConnection(conn, token) {
   if (token !== PHONE.token) { conn.close(); return; }
-  if (PHONE.conn) {                                      // one phone at a time
-    conn.on('open', () => { try { conn.send(JSON.stringify({ t: 'busy' })); } catch (e) { /* fine */ } setTimeout(() => conn.close(), 400); });
+  if (PHONE.conn) {                                      // one phone at a time … except the same phone coming back after a drop (same sid): the old line is dead, this one replaces it
+    conn.on('data', (data) => {
+      let m = null; try { m = typeof data === 'string' ? JSON.parse(data) : null; } catch (e) { /* not a hello */ }
+      if (!m || m.t !== 'hello') return;
+      if (m.sid && m.sid === PHONE.sid && PHONE.allowed) {
+        const old = PHONE.conn; PHONE.conn = null; try { old.close(); } catch (e) { /* gone */ }
+        logEvent('phone', 'the same phone came back');
+        phoneOnConnection(conn, token); phoneOnData(conn, data);
+      } else { try { conn.send(JSON.stringify({ t: 'busy' })); } catch (e) { /* fine */ } setTimeout(() => conn.close(), 400); }
+    });
     return;
   }
   PHONE.conn = conn;
-  PHONE.files = [];
   PHONE.allowed = false;
   clearTimeout(PHONE.helloTimer);
   PHONE.helloTimer = setTimeout(() => { if (PHONE.conn === conn && !PHONE.allowed) phoneStart(); }, 20000);   // it never said hello: back to waiting
@@ -143,14 +151,21 @@ function phoneOnData(conn, data) {
   if (msg.t === 'hello' && !PHONE.allowed && PHONE.view !== 'approve') {
     PHONE.phoneName = String(msg.name || 'A phone').replace(/[^\p{L}\p{N} ._()-]/gu, '').slice(0, 40) || 'A phone';
     clearTimeout(PHONE.helloTimer);
+    const sid = String(msg.sid || '').slice(0, 24);
+    if (sid && sid === PHONE.sid && PHONE.phoneEver) { PHONE.files = PHONE.files.filter((f) => f.why !== 'The phone disconnected'); return phoneAllow(); }         // the phone that was allowed a moment ago, back after a dropped connection: no second question, its list stays
+    PHONE.sid = sid; PHONE.files = []; PHONE.phoneEver = false;
     phoneShow('approve');
   } else if (PHONE.allowed && msg.t === 'file') phoneOnFileStart(conn, msg);
   else if (PHONE.allowed && msg.t === 'end') phoneOnFileEnd(conn, msg);
+  else if (PHONE.allowed && msg.t === 'cancel') {                      // the person took a file back on the phone
+    const f = PHONE.files.find((x) => x.id === String(msg.id) && x.state === 'receiving');
+    if (f) { f.state = 'error'; f.why = 'Cancelled on the phone'; f.chunks = []; phoneShow('connected'); }
+  }
 }
 
 function phoneAllow() {
   if (!PHONE.conn) return;
-  PHONE.allowed = true;
+  PHONE.allowed = true; PHONE.phoneEver = true;
   phoneSend(PHONE.conn, { t: 'ok', max: PHONE_MAX_BYTES, exts: Object.keys(EXT_TO_KIND).concat(SUB_EXT) });
   phoneShow('connected');
 }
@@ -165,6 +180,8 @@ function phoneOnFileStart(conn, msg) {
   if (!(size >= 0) || size > PHONE_MAX_BYTES) return refuse('size', 'Too big (the limit is ' + formatSize(PHONE_MAX_BYTES) + ')');
   const ext = getExt(name);
   if (!EXT_TO_KIND[ext] && !SUB_EXT.includes(ext)) return refuse('type', 'Lectern can’t open this type');
+  const used = PHONE.files.reduce((n, f) => n + (f.state === 'receiving' || f.state === 'done' ? f.size : 0), 0);      // received files live in memory until the page is reloaded
+  if (used + size > PHONE_MAX_TOTAL) return refuse('full', 'The screen is full (' + formatSize(PHONE_MAX_TOTAL) + ' per visit)');
   PHONE.files.forEach((f) => { if (f.state === 'receiving') f.state = 'error'; });             // a new file starts: an unfinished one is dropped
   PHONE.files.push({ id, name, size, got: 0, chunks: [], state: 'receiving', why: '' });
   phoneShow('connected');

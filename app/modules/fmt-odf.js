@@ -376,17 +376,12 @@ class OdtViewer extends ScrollViewer {
     this.refit();
   }
 
-  refit() {
-    if (!this.host) return;
-    const before = this.scrollRatio();
-    const free = this.free();
-    const byWidth = free.w / this.natural;
-    this.host.style.zoom = Math.min(this.view.fit === 'width' ? byWidth : Math.min(byWidth, 1.2), 3) * this.view.zoom;
-    this.stage.scrollTop = before * (this.stage.scrollHeight - this.stage.clientHeight);
-    this.onChange();
+  // How big the text is drawn (fit to width, then the person's zoom)
+  scale() {
+    const byWidth = this.free().w / this.natural;
+    return Math.min(this.view.fit === 'width' ? byWidth : Math.min(byWidth, 1.2), 3) * this.view.zoom;
   }
 
-  label() { return 'Read ' + Math.round(this.scrollRatio() * 100) + '%'; }
 
   destroy() { if (this.odf) revokeAll(this.odf.images); super.destroy(); }
 

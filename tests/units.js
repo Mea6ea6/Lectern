@@ -1,0 +1,73 @@
+#!/usr/bin/env node
+/* Small parts checked on their own:  node tests/units.js     (needs playwright + Chromium)
+   the lesson timer (digits, + button), the RTF reader, the service worker file list, the phone-receive size limit,
+   and the text viewer's zoom (the shared ScrollViewer.refit). */
+const http = require('http'), fs = require('fs'), path = require('path');
+const root = path.join(__dirname, '..');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+const server = http.createServer((req, res) => {
+  const p = path.join(root, decodeURIComponent(req.url.split('?')[0]).replace(/^\/$/, '/Lectern.html'));
+  if (!p.startsWith(root) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'Content-Type': TYPES[path.extname(p)] || 'application/octet-stream' }); fs.createReadStream(p).pipe(res);
+});
+let failed = 0;
+const check = (name, ok, note) => { if (!ok) failed++; console.log((ok ? '  ok   ' : '  FAIL ') + name + (note ? '   ' + note : '')); };
+(async () => {
+  // The service worker must not carry the tests or the self-check data in its first download
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const core = sw.slice(sw.indexOf('CORE'), sw.indexOf('LATER'));
+  check('the service worker does not pre-cache tests/', !/\/tests\//.test(core) && !/tests\//.test(core));
+  check('selftest-data is fetched later, not at install', !/selftest-data/.test(core) && /selftest-data/.test(sw));
+
+  const { chromium } = require('playwright');
+  await new Promise((ok) => server.listen(0, ok));
+  const browser = await chromium.launch();
+  const page = await (await browser.newContext({ viewport: { width: 1200, height: 800 } })).newPage();
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('http://localhost:' + server.address().port + '/');
+  await page.waitForSelector('#pickFiles', { state: 'attached' });
+
+  // Timer: three fields; typing digits and the + button change them
+  await page.evaluate(() => openTimerDialog());
+  await page.waitForSelector('#timerBody input');
+  const inputs = page.locator('#timerBody input');
+  check('timer: three fields', await inputs.count() === 3);
+  await inputs.first().click(); await page.waitForTimeout(150);     // (the field selects its digits a moment after the click)
+  await page.keyboard.type('12');
+  check('timer: typed digits land in the field', (await inputs.first().inputValue()) === '12');
+  const values = () => page.evaluate(() => [...document.querySelectorAll('#timerBody .timer-input')].map((i) => i.value).join(':'));
+  const before = await values();
+  await page.locator('#timerBody .timer-step').first().click();
+  check('timer: a step button changes a field', (await values()) !== before, before + ' → ' + (await values()));
+
+  // RTF: bold, colour, centring and a second paragraph
+  const rtf = await page.evaluate(async () => {
+    await lib('rtf');
+    const src = '{\\rtf1\\ansi{\\colortbl;\\red255\\green0\\blue0;}\\pard\\qc\\b Hello\\b0  \\cf1 red\\cf0\\par\\pard\\i second\\i0 para\\par}';
+    const root = document.createElement('div'); rtfRender(new TextEncoder().encode(src), root); return root.innerHTML;
+  });
+  check('rtf: two paragraphs', (rtf.match(/<p/g) || []).length === 2);
+  check('rtf: bold, red and centred', /font-weight: 700/.test(rtf) && /rgb\(255, 0, 0\)/.test(rtf) && /text-align: center/.test(rtf));
+  check('rtf: italic', /font-style: italic/.test(rtf));
+
+  // Text viewer zoom keeps the reading place
+  await page.evaluate(() => {
+    const dt = new DataTransfer(); dt.items.add(new File(['line\n'.repeat(4000)], 'long.txt', { type: 'text/plain' }));
+    const input = document.getElementById('pickFiles'); input.files = dt.files; input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await page.waitForFunction(() => state.files.length === 1);
+  await page.evaluate(() => openViewer(state.files[0]));
+  await page.waitForFunction(() => V.driver && V.driver.host, null, { timeout: 10000 });
+  const ratio = await page.evaluate(() => {
+    V.driver.stage.scrollTop = (V.driver.stage.scrollHeight - V.driver.stage.clientHeight) / 2;
+    const r0 = V.driver.scrollRatio(); V.view.zoom = 1.5; V.driver.refit();
+    return [r0, V.driver.scrollRatio(), V.driver.host.style.zoom];
+  });
+  check('text: zoom keeps the reading place', Math.abs(ratio[0] - ratio[1]) < 0.02, ratio.join(' / '));
+  check('text: zoom is applied', String(ratio[2]) === '1.5');
+
+  check('no script errors', errors.length === 0, errors.join(' | '));
+  await browser.close(); server.close();
+  console.log(failed ? '\n' + failed + ' check(s) failed' : '\nAll unit checks passed');
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

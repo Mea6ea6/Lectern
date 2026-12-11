@@ -23,5 +23,9 @@ if ('launchQueue' in window) {
 
 syncAppearanceUI();
 render();
-restoreFolder();
+// The start card stays invisible until we know whether a folder can be reopened (see .empty.pending in style.css); never longer than 1.2 s
+const showStart = () => $('empty').classList.remove('pending');
+setTimeout(showStart, 1200);
+restoreFolder().then(showStart, showStart);
+if (matchMedia('(pointer: coarse) and (max-width: 700px)').matches) document.querySelector('#empty .t-idle').textContent = 'Choose files to show';
 

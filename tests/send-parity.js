@@ -24,7 +24,7 @@ const siteVal = (theme, name) => {
 };
 const phoneLight = vars(send, ':root {');
 const dm = send.indexOf('prefers-color-scheme: dark'); const phoneDark = vars(send.slice(dm), ':root {');
-const pairs = [['--bg', '--bg'], ['--surface', '--surface'], ['--surface-2', '--surface-2'], ['--surface-3', '--surface-3'], ['--ink', '--ink'], ['--ink-soft', '--ink-soft'], ['--on-ink', '--on-ink'], ['--sh-1', '--sh-1'], ['--sh-3', '--sh-3']];
+const pairs = [['--bg', '--bg'], ['--surface', '--surface'], ['--surface-2', '--surface-2'], ['--surface-3', '--surface-3'], ['--ink', '--ink'], ['--ink-soft', '--ink-soft'], ['--on-ink', '--on-ink'], ['--sh-1', '--sh-1'], ['--sh-3', '--sh-3'], ['--dash', '--dash']];
 for (const [theme, phone] of [['light', phoneLight], ['dark', phoneDark]])
   for (const [mine, theirs] of pairs) check(theme + ' ' + mine, norm(phone[mine] || '') === norm(siteVal(theme, theirs) || '?'), phone[mine] + ' vs ' + siteVal(theme, theirs));
 check('--r-md equals the site', phoneLight['--r-md'] === site.root['--r-md'], phoneLight['--r-md'] + ' vs ' + site.root['--r-md']);

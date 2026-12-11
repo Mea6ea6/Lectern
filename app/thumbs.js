@@ -173,7 +173,7 @@ async function thumbDocxPage(entry) {
   Object.assign(host.style, { position: 'fixed', left: '-20000px', top: '0', width: '1000px' });
   document.body.appendChild(host);
   try {
-    await docx.renderAsync(await entry.file.arrayBuffer(), host, null,
+    await docx.renderAsync((await docxTrimLong(await entry.file.arrayBuffer())).buf, host, null,
       { className: 'docx', inWrapper: true, breakPages: true, ignoreLastRenderedPageBreak: false });
     const page = host.querySelector('section.docx');
     if (!page || !page.offsetWidth || !page.offsetHeight) return false;

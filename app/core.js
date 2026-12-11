@@ -249,7 +249,7 @@ function loadPref(key, fallback) {
   try { const v = localStorage.getItem(key); return v === null ? fallback : v; } catch (e) { return fallback; }
 }
 function savePref(key, value) {
-  try { localStorage.setItem(key, value); } catch (e) { /* fine */ }
+  try { localStorage.setItem(key, value); } catch (e) { logEvent('storage', 'Could not save setting ' + key + ': ' + (e.name || 'error')); }
   if (typeof driveSettingChanged === 'function') driveSettingChanged(key);     // drive.js: settings may travel with the flash drive
 }
 
@@ -331,7 +331,10 @@ $('btnInstall').onclick = async () => {
   $('btnInstall').hidden = true;
 };
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-  navigator.serviceWorker.register('sw.js').catch(() => { /* works without it, just not offline */ });
+  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then((reg) => {
+    // a few seconds after the start, when the person is already using the app, the big libraries are stored for offline use one by one
+    setTimeout(() => { try { reg.active && reg.active.postMessage('fill'); } catch (e) { /* fine */ } }, 8000);
+  }).catch(() => { /* works without it, just not offline */ });
 }
 
 // The little "Appearance" popover on the home screen
@@ -522,7 +525,7 @@ async function restoreFolder() {
   // forget the saved folder instead of crashing again on every start.
   if (loadPref('fv-restoring', '0') === '1') {
     savePref('fv-restoring', '0');
-    try { await kvSet('dir', null); } catch (e) { /* fine */ }
+    try { await kvSet('dir', null); } catch (e) { logEvent('storage', 'Could not forget the remembered folder: ' + (e.name || 'error')); }
     return;
   }
   savePref('fv-restoring', '1');

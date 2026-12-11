@@ -51,14 +51,6 @@ class ZipViewer extends ScrollViewer {
     this.refit();
   }
 
-  refit() {
-    if (!this.host) return;
-    const before = this.scrollRatio();
-    this.host.style.zoom = this.view.zoom;
-    this.stage.scrollTop = before * (this.stage.scrollHeight - this.stage.clientHeight);
-    this.onChange();
-  }
-  label() { return 'Read ' + Math.round(this.scrollRatio() * 100) + '%'; }
 
   // Folders are often not listed on their own, so they are also counted from the paths
   static countFolders(items) {
