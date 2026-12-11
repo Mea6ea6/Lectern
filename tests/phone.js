@@ -151,6 +151,29 @@ const sha = (buf) => crypto.createHash('sha1').update(buf).digest('hex');
     await phone3.setInputFiles('#inDocs', [files.pdf]);
     await phone3.waitForFunction(() => /Sent/.test((document.querySelector('#list li .st') || {}).textContent || ''), null, { timeout: 30000 });
     check('the screen opened from a flash drive (file://) receives a file too', await flash.evaluate(() => state.files.some((e) => e.name === 'page.pdf')));
+
+    // Lectern's own server is down: the screen and the phone both move on to the public one
+    const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await ctx2.addInitScript(() => { try { localStorage.setItem('lecternPeer', JSON.stringify([{ host: 'localhost', port: 9, path: '/' }, { host: 'localhost', port: 9187, path: '/' }])); } catch (e) { /* fine */ } });
+    const board4 = await ctx2.newPage(), phone4 = await ctx2.newPage();
+    board4.on('pageerror', (e) => errs.push('board4: ' + e.message)); phone4.on('pageerror', (e) => errs.push('phone4: ' + e.message));
+    await board4.goto(base + '/Lectern.html'); await board4.waitForTimeout(600);
+    await board4.click('#btnPhone2');
+    await board4.waitForSelector('.ph-code', { timeout: 20000 });
+    const code4 = (await board4.textContent('.ph-code')).replace(/\D/g, '');
+    check('the first server is dead: the screen still gets a code (from the second)', /^\d{6}$/.test(code4) && await board4.evaluate(() => PHONE.server) === 1);
+    // a phone that types the number has to find the right server by itself
+    await phone4.goto(base + '/send/'); await phone4.waitForTimeout(300);
+    await phone4.fill('#codeIn', code4); await phone4.click('#codeGo');
+    await board4.waitForSelector('text=wants to send files', { timeout: 30000 });
+    check('a typed number finds the screen on the second server', true);
+    await board4.waitForTimeout(11000);                       // longer than the short wait: allowing late must still work
+    await board4.click('.phone-dialog .btn-primary');
+    await phone4.waitForFunction(() => document.body.dataset.s === 'ready', null, { timeout: 15000 });
+    check('allowing late (after the short wait) still connects', true);
+    // the QR link names the server
+    const qrHash = await board4.evaluate(() => PHONE_URL + '#' + PHONE.code + (PHONE.server ? '.' + PHONE.server : ''));
+    check('the QR link carries the server number', /#\d{6}\.1$/.test(qrHash), qrHash.slice(-9));
   } catch (e) { check('test run', false, e.message.split('\n')[0] + ' @ ' + (e.stack.split('\n').find((l) => l.includes('phone.js')) || '').trim()); }
   check('no script errors', !errs.length, errs.join(' | '));
   await browser.close(); try { peerServer.close(); } catch (e) { /* fine */ } web.close();

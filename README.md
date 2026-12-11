@@ -225,6 +225,10 @@ Lectern is static: no build step.
 3. Set **Framework Preset** to *Other*. Leave the build command empty and the output directory at the root.
 4. Deploy. `vercel.json` serves `Lectern.html` at `/`.
 
+## Helper server for "From phone"
+
+"From phone" tries Lectern's own small server first (`server/`, see `server/README.md`: PeerJS mailbox + https + a TURN relay for Wi-Fi that blocks direct lines) and falls back to the free public PeerJS Cloud. The addresses live in one file, `app/modules/net.js`. The server is optional: without it everything still works through PeerJS Cloud.
+
 ## Third-party software
 
 | Library | License |
@@ -243,4 +247,10 @@ Lectern is static: no build step.
 
 ## License
 
-© 2026 Igor. All rights reserved. The licence is still to be decided.
+Lectern is free for personal, teaching and study use, and may not be sold: [PolyForm Noncommercial 1.0.0](LICENSE). © 2026 Igor ([@Mea6ea6](https://github.com/Mea6ea6)).
+
+The libraries listed above keep their own licences; they allow this use and their notices are kept in `app/lib/`.
+
+## Thanks
+
+Lectern is a free, one-person project. If it made a lesson easier, a star on GitHub or a short message to the author is the nicest thanks. More ▸ About Lectern shows the same.

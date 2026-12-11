@@ -1,0 +1,4 @@
+# The free name 31-169-124-79.sslip.io always points to 31.169.124.79 (no registration needed).
+31-169-124-79.sslip.io {
+	reverse_proxy peerjs:9000
+}

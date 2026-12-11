@@ -1,0 +1,52 @@
+# Lectern's own helper server for "From phone": three small programs.
+#   peerjs  - the "mailbox" where a phone and a screen find each other (only the first few hundred bytes pass through it)
+#   caddy   - gives it https (a free certificate, renewed by itself); the phone page needs https
+#   coturn  - a relay for the rare Wi-Fi that does not let a phone talk to the screen directly (the files stay encrypted)
+# Start:  docker compose up -d        Stop:  docker compose down        Logs:  docker compose logs -f
+services:
+  peerjs:
+    image: peerjs/peerjs-server
+    command: ["--port", "9000", "--path", "/", "--proxied", "true", "--concurrent_limit", "200"]
+    restart: unless-stopped
+    networks: [web]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    networks: [web]
+    depends_on: [peerjs]
+
+  coturn:
+    image: coturn/coturn
+    restart: unless-stopped
+    network_mode: host                      # a relay needs many UDP ports: host mode is the simple way
+    command:
+      - -n
+      - --log-file=stdout
+      - --listening-port=3478
+      - --min-port=49160
+      - --max-port=49260
+      - --fingerprint
+      - --lt-cred-mech
+      - --realm=lectern
+      - --user=lectern:4803eaac71f4fbb8618d4f79      # the same pair is in app/modules/net.js
+      - --no-tls
+      - --no-dtls
+      - --no-cli
+      - --no-multicast-peers
+      - --total-quota=100                     # at most 100 sessions at once
+      - --user-quota=30
+      - --max-bps=4000000                     # one session: about 4 MB/s at most
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+
+networks:
+  web:
+volumes:
+  caddy-data:

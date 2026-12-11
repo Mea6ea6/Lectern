@@ -2,7 +2,7 @@
 /* Lectern — "From phone": files sent from a phone, no cable and no account.
 
    HOW IT WORKS (read this first)
-     1. This screen asks PeerJS Cloud (a free public service) for a "mailbox" named  lectern-<6 digits>.
+     1. This screen asks Lectern's own server first, else PeerJS Cloud (a free public service) for a "mailbox" named  lectern-<6 digits>.
         PeerJS Cloud only passes the first few hundred bytes (the handshake). It never sees a file.
      2. The popup shows the 6 digits and a QR code with  <PHONE_URL>#<6 digits>.
      3. The phone opens that page (send/index.html), connects to the mailbox and says hello.
@@ -22,20 +22,14 @@
    names are cleaned; only file types Lectern can open are taken; size limit per file.
 
    Needs internet on both devices. The phone page lives on the Vercel site, so the flash-drive copy works too (it only needs internet).
-   To use another handshake service later, change phoneConfig() — nothing else knows about PeerJS Cloud.
+   The handshake servers (and the TURN helper) are listed in modules/net.js — nothing else knows about them.
    Loaded on demand with lib('phone') (see core.js). */
 
 const PHONE_URL = 'https://lectern-wheat.vercel.app/send/';
 const PHONE_MAX_BYTES = 500 * 1024 * 1024;       // per file
 const PHONE_MAX_FILES = 40;                      // per visit of the popup
 const PHONE_MAX_TOTAL = 1.5 * 1024 * 1024 * 1024;   // all files of one visit together: they are kept in memory
-const PHONE = { peer: null, conn: null, code: '', view: '', files: [], phoneName: '', helloTimer: 0, openTimer: 0, token: 0 };
-
-// The settings of the handshake service. A test can point it at its own server with localStorage.lecternPeer = '{"host":"localhost","port":9000,"path":"/"}'
-function phoneConfig() {
-  try { const own = JSON.parse(localStorage.getItem('lecternPeer') || 'null'); if (own && own.host) return own; } catch (e) { /* the public service */ }
-  return {};
-}
+const PHONE = { server: 0, peer: null, conn: null, code: '', view: '', files: [], phoneName: '', helloTimer: 0, openTimer: 0, token: 0 };
 
 function phoneNewCode() {
   const n = new Uint32Array(1);
@@ -75,25 +69,32 @@ async function phoneStart() {
   const token = PHONE.token;
   if (!navigator.onLine) { logEvent('phone', 'offline'); return phoneShow('offline'); }
   phoneShow('starting');
-  for (let i = 0; i < 6; i++) {                         // a code that is taken is replaced by another one
-    const code = phoneNewCode();
-    try {
-      await phoneListen(code, token);
-      if (token === PHONE.token) phoneShow('waiting');
-      return;
-    } catch (err) {
-      if (token !== PHONE.token) return;
-      if (!err || err.type !== 'unavailable-id') { logEvent('phone', 'start failed: ' + ((err && (err.type || err.message)) || '?')); return phoneShow('error', err); }
+  const servers = lecternServers();
+  let lastErr = null;
+  for (let si = 0; si < servers.length; si++) {         // Lectern's own server first, then the public one
+    for (let i = 0; i < 6; i++) {                       // a code that is taken is replaced by another one
+      const code = phoneNewCode();
+      try {
+        await phoneListen(code, token, si, si < servers.length - 1 ? 7000 : 12000);
+        if (token === PHONE.token) { PHONE.server = si; phoneShow('waiting'); }
+        return;
+      } catch (err) {
+        if (token !== PHONE.token) return;
+        if (err && err.type === 'unavailable-id') continue;
+        lastErr = err;
+        logEvent('phone', 'server ' + si + ' failed: ' + ((err && (err.type || err.message)) || '?'));
+        break;                                          // this server is not reachable: the next one
+      }
     }
   }
-  phoneShow('error');
+  phoneShow('error', lastErr);
 }
 
-function phoneListen(code, token) {
+function phoneListen(code, token, si, wait) {
   return new Promise((ok, fail) => {
-    const peer = new peerjs.Peer('lectern-' + code, phoneConfig());
+    const peer = new peerjs.Peer('lectern-' + code, lecternPeerOptions(si));
     let opened = false;
-    const giveUp = setTimeout(() => { if (!opened) { try { peer.destroy(); } catch (e) { /* fine */ } fail({ type: 'timeout' }); } }, 12000);
+    const giveUp = setTimeout(() => { if (!opened) { try { peer.destroy(); } catch (e) { /* fine */ } fail({ type: 'timeout' }); } }, wait);
     peer.on('open', () => {
       clearTimeout(giveUp);
       opened = true;
@@ -260,7 +261,7 @@ function phoneQr() {
   const wrap = h('div', 'ph-qr');
   wrap.setAttribute('aria-label', 'QR code for ' + PHONE_URL);
   const qr = qrcode(0, 'M');
-  qr.addData(PHONE_URL + '#' + PHONE.code);
+  qr.addData(PHONE_URL + '#' + PHONE.code + (PHONE.server ? '.' + PHONE.server : ''));     // ".1" = the phone must use the second server
   qr.make();
   const n = qr.getModuleCount(), quiet = 2;
   let path = '';

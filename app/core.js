@@ -128,7 +128,7 @@ const LIB_FILES = {
   archive: ['jszip.min.js', 'modules/fmt-common.js', 'modules/fmt-archive.js'],
   epub:    ['jszip.min.js', 'modules/fmt-common.js', 'modules/fmt-epub.js'],
   sheets:  ['xlsx.full.min.js', 'modules/fmt-xlsx.js'],
-  phone:   ['peerjs.min.js', 'qrcode.js', 'modules/phone.js'],       // "From phone": files sent from a phone by QR code (WebRTC, the handshake goes through PeerJS Cloud)
+  phone:   ['peerjs.min.js', 'qrcode.js', 'modules/net.js', 'modules/phone.js'],       // "From phone": files sent from a phone by QR code (WebRTC, the handshake goes through PeerJS Cloud)
   selftest: ['jszip.min.js', 'modules/selftest-data.js', 'modules/selftest.js'],
   legacy:  ['xlsx.full.min.js', 'modules/fmt-common.js', 'modules/fmt-rtf.js', 'modules/legacy.js'],
   ink:     ['modules/ink.js'],

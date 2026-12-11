@@ -96,6 +96,7 @@ body.dragging .drop { border-color: var(--ink); background: var(--surface-3); co
   <section class="screen" id="s-busy"><h1>Screen is busy</h1><p>Another phone is connected right now. Try again in a minute.</p><button class="btn primary" data-go="code" type="button">Try again</button></section>
 </main>
 <script src="/app/lib/peerjs.min.js"></script>
+<script src="/app/modules/net.js"></script>
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
@@ -106,10 +107,6 @@ const PIECE = 60 * 1024;                            // size of one piece on the 
 let peer = null, conn = null, code = '', limits = { max: 500 * 1024 * 1024, exts: null }, sending = false;
 const waiters = new Map();                          // file id -> function that gets the screen's answer
 
-function peerConfig() {                             // (a test can use its own handshake server: localStorage.lecternPeer)
-  try { const own = JSON.parse(localStorage.getItem('lecternPeer') || 'null'); if (own && own.host) return own; } catch (e) { /* the public service */ }
-  return {};
-}
 const deviceName = () => {
   const u = navigator.userAgent;
   return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android phone' : /Windows/.test(u) ? 'Windows computer' : /Mac/.test(u) ? 'Mac' : 'A device';
@@ -167,33 +164,40 @@ function leave(keep) {
 const SID = Math.random().toString(36).slice(2, 12);       // tells the screen "this is the same phone" after a drop, so it does not ask Allow again
 let tries = 0;                                              // reconnect attempts since the line dropped
 
-function connect(c, keep) {
+let srv = 0;                                                // which handshake server (modules/net.js) this visit uses
+function connect(c, keep, si) {
   leave(keep);
+  srv = keep ? srv : (si || 0);
+  const last = lecternServers().length - 1;
   if (!keep) tries = 0;
   code = c;
   $('connCode').textContent = spaced(code);
   $('connTitle').textContent = keep ? 'Connection lost' : 'Connecting…';
   $('connText').textContent = keep ? 'Connecting again…' : 'Check that the same number is on the screen.';
   show('connecting');
-  peer = new peerjs.Peer(peerConfig());
+  peer = new peerjs.Peer(lecternPeerOptions(srv));
   const mine = peer;
   // a failed attempt: during a reconnect try again a few times, otherwise show the matching screen
   const fail = (s) => {
     if (peer !== mine) return;
-    plog('connect-failed', s + (keep ? ' (reconnect ' + tries + ')' : ''));
+    plog('connect-failed', s + (keep ? ' (reconnect ' + tries + ')' : '') + ' [server ' + srv + ']');
+    if (!keep && !heard && srv < last) { const next = srv + 1; clearTimeout(timer); leave(true); return connect(code, false, next); }     // this server did not know the number or was not reachable: the next one
     if (keep && tries < 4) { tries++; leave(true); setTimeout(() => connect(code, true), 2500); return; }
     leave(); show(s);
   };
-  const timer = setTimeout(() => fail('neterr'), 20000);
+  let heard = false;                                         // the screen has answered: the server was right
+  let timer = setTimeout(() => fail('neterr'), srv < last ? 9000 : 20000);     // (a shorter wait while another server can still be tried)
   peer.on('error', (err) => { clearTimeout(timer); plog('peer-error', err && (err.type || err.message)); fail(err && err.type === 'peer-unavailable' ? 'notfound' : 'neterr'); });
   peer.on('open', () => {
     conn = peer.connect('lectern-' + code, { reliable: true, serialization: 'raw' });
     conn.on('open', () => {
+      heard = true;                                          // the screen is on this server
+      clearTimeout(timer); timer = setTimeout(() => fail('neterr'), 20000);     // now the screen may take its time (someone has to press Allow)
       conn.send(JSON.stringify({ t: 'hello', name: deviceName(), sid: SID }));
       $('connTitle').textContent = 'Waiting for the screen…';
       $('connText').textContent = 'Someone at the screen needs to allow this phone.';
     });
-    conn.on('data', (data) => { clearTimeout(timer); onMessage(data); });
+    conn.on('data', (data) => { heard = true; clearTimeout(timer); onMessage(data); });
     conn.on('close', () => {
       clearTimeout(timer);
       if (peer !== mine) return;
@@ -324,10 +328,10 @@ async function sendOne(it) {
 
 /* ----- Start: the QR code puts the number after the # ----- */
 function fromHash() {
-  const d = location.hash.replace(/\D/g, '');
-  if (d.length !== 6) return false;
+  const m = /^#(\d{6})(?:\.(\d))?$/.exec(location.hash.replace(/\s/g, ''));      // "#123456", or "#123456.1" when the screen had to use the second server
+  if (!m) return false;
   history.replaceState(null, '', location.pathname);       // the number does not stay in the address bar
-  connect(d);
+  connect(m[1], false, Math.min(Number(m[2] || 0), lecternServers().length - 1));
   return true;
 }
 window.addEventListener('hashchange', fromHash);           // a second scan while the page is already open

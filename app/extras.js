@@ -214,3 +214,44 @@ if (location.protocol === 'file:') {
 
 // More ▸ Save problem log (log.js)
 $('sLog').onclick = () => { logDownload(); showToast('Log saved. Send the file to the developer', 3200); };
+
+// More ▸ About Lectern: who made it, the licence, and a quiet way to say thanks
+const ABOUT = {
+  repo: 'https://github.com/Mea6ea6/Lectern',
+  support: '',            // a link for thanks (Ko-fi, Boosty…); while it is empty the Support button is not shown
+};
+function openAbout() {
+  const box = h('div');
+  const head = h('div', 'info-head');
+  const logo = h('div', 'info-thumb');
+  const img = h('img');
+  img.src = document.querySelector('link[rel="icon"]').getAttribute('href');     // (the flash copy keeps its icons in app/icons)
+  img.alt = ''; img.style.cssText = 'width:100%;height:100%;object-fit:contain;background:none;box-shadow:none;border-radius:0';
+  logo.style.cssText = 'background:none;box-shadow:none;width:120px;height:120px';
+  logo.appendChild(img);
+  head.append(logo, h('div', 'info-name', 'Lectern'));
+
+  const rows = h('dl', 'info-rows');
+  const addRow = (label, value) => rows.append(h('dt', '', label), h('dd', '', value));
+  addRow('Version', '1.0.0');
+  addRow('Author', 'Igor (Mea6ea6 on GitHub)');
+  addRow('License', 'Free for personal, teaching and study use. Not for resale (PolyForm Noncommercial 1.0.0)');
+  addRow('Made with', 'PDF.js, docx-preview, pptx-preview, SheetJS, JSZip, PeerJS and others. Full list in the README');
+  addRow('Works', 'Offline. Your files stay on your own devices');
+
+  const goto = (url) => { window.open(url, '_blank', 'noopener'); };
+  const actions = h('div', 'modal-actions');
+  const close = h('button', 'btn', 'Close');
+  close.type = 'button'; close.title = 'Close this window (Esc)'; close.onclick = closeModal;
+  const repo = h('button', 'btn', 'GitHub');
+  repo.type = 'button'; repo.title = 'Open the project page: code, README and the full licence'; repo.onclick = () => goto(ABOUT.repo);
+  actions.append(close, repo);
+  if (ABOUT.support) {
+    const thanks = h('button', 'btn btn-primary', 'Say thanks');
+    thanks.type = 'button'; thanks.title = 'Support the author (opens in the browser)'; thanks.onclick = () => goto(ABOUT.support);
+    actions.appendChild(thanks);
+  }
+  box.append(head, rows, actions);
+  openModal(box, { spaceCloses: true, cls: 'about' });
+}
+$('sAbout').onclick = openAbout;
