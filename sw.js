@@ -1,6 +1,6 @@
 /* Lectern service worker — keeps the whole app in the browser, so it opens with no internet at all.
    Generated from sw.template.js by make-sw.py (do not edit sw.js by hand). */
-const CACHE = 'lectern-4dd010717e';
+const CACHE = 'lectern-e5a3b04e6e';
 const CORE = [
   "./",
   "Lectern.html",

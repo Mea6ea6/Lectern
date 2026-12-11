@@ -13,6 +13,8 @@ Nothing here is needed to *use* Lectern. The files never pass through this serve
 - Allow the same ports in the firewall of the server and of the hosting panel.
 
 ## Install (about 5 minutes)
+**Short way:** copy this folder to the server and run `bash install.sh`. It checks Docker and the ports, opens ufw, starts everything and tests it. The steps below are the same thing by hand.
+
 1. Copy this `server` folder to the machine: `scp -r server user@31.169.124.79:~/lectern-server`
 2. On the machine: `cd ~/lectern-server && docker compose up -d`
 3. Wait a minute (the first start gets the https certificate), then open <https://31-169-124-79.sslip.io/> in a browser.

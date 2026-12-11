@@ -143,6 +143,7 @@ button:disabled { cursor: default; }
 /* =====================================================================
    Buttons, chips, segmented controls (no outlines — shadows only)
    ===================================================================== */
+a.btn { text-decoration: none; }                                  /* a link drawn as a button (About ▸ GitHub) */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   min-height: 44px; padding: 0 18px;

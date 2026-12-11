@@ -209,13 +209,18 @@ $('btnPhone').onclick = $('btnPhone2').onclick = async () => {
 /* ----- "Open online version": only in a copy opened from a flash drive or a disk (file://) ----- */
 if (location.protocol === 'file:') {
   $('sOnline').hidden = false;
-  $('sOnline').onclick = () => { window.open('https://lectern-wheat.vercel.app/', '_blank', 'noopener'); };
+  $('sOnline').onclick = () => openOutside('https://lectern-wheat.vercel.app/');
 }
 
 // More ▸ Save problem log (log.js)
 $('sLog').onclick = () => { logDownload(); showToast('Log saved. Send the file to the developer', 3200); };
 
 // More ▸ About Lectern: who made it, the licence, and a quiet way to say thanks
+// Opens a web address in the browser. A real link click works where window.open is blocked or ignored (an installed app window, some Safari / Firefox settings)
+function openOutside(url) {
+  const a = h('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+  document.body.appendChild(a); a.click(); a.remove();
+}
 const ABOUT = {
   repo: 'https://github.com/Mea6ea6/Lectern',
   support: '',            // a link for thanks (Ko-fi, Boosty…); while it is empty the Support button is not shown
@@ -239,16 +244,17 @@ function openAbout() {
   addRow('Made with', 'PDF.js, docx-preview, pptx-preview, SheetJS, JSZip, PeerJS and others. Full list in the README');
   addRow('Works', 'Offline. Your files stay on your own devices');
 
-  const goto = (url) => { window.open(url, '_blank', 'noopener'); };
   const actions = h('div', 'modal-actions');
   const close = h('button', 'btn', 'Close');
   close.type = 'button'; close.title = 'Close this window (Esc)'; close.onclick = closeModal;
-  const repo = h('button', 'btn', 'GitHub');
-  repo.type = 'button'; repo.title = 'Open the project page: code, README and the full licence'; repo.onclick = () => goto(ABOUT.repo);
+  const repo = h('a', 'btn', 'GitHub');                       // a real link, drawn like the other buttons
+  repo.href = ABOUT.repo; repo.target = '_blank'; repo.rel = 'noopener noreferrer';
+  repo.title = 'Open the project page: code, README and the full licence';
   actions.append(close, repo);
   if (ABOUT.support) {
-    const thanks = h('button', 'btn btn-primary', 'Say thanks');
-    thanks.type = 'button'; thanks.title = 'Support the author (opens in the browser)'; thanks.onclick = () => goto(ABOUT.support);
+    const thanks = h('a', 'btn btn-primary', 'Say thanks');
+    thanks.href = ABOUT.support; thanks.target = '_blank'; thanks.rel = 'noopener noreferrer';
+    thanks.title = 'Support the author (opens in the browser)';
     actions.appendChild(thanks);
   }
   box.append(head, rows, actions);
