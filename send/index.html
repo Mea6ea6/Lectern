@@ -165,11 +165,19 @@ const SID = Math.random().toString(36).slice(2, 12);       // tells the screen "
 let tries = 0;                                              // reconnect attempts since the line dropped
 
 let srv = 0;                                                // which handshake server (modules/net.js) this visit uses
-function connect(c, keep, si) {
-  leave(keep);
-  srv = keep ? srv : (si || 0);
-  const last = lecternServers().length - 1;
-  if (!keep) tries = 0;
+let order = [];                                             // the servers to try for this number, best first (a QR code names the one the screen uses)
+let pos = 0;                                                // which of them is being tried
+async function connect(c, keep, first, moving) {          // moving = the next server for the same number (not a reconnect)
+  leave(keep || moving);
+  if (!keep && !moving) {
+    const hint = first === undefined ? null : Math.min(first, lecternServers().length - 1);
+    order = hint === null ? await lecternAliveServers() : [hint];      // typed number: whoever answers, in turn;  QR: exactly the server the screen is on
+    pos = 0;
+    if (!order.length) order = [lecternServers().length - 1];
+    tries = 0;
+  }
+  srv = order[Math.min(pos, order.length - 1)];
+  const last = order.length - 1;
   code = c;
   $('connCode').textContent = spaced(code);
   $('connTitle').textContent = keep ? 'Connection lost' : 'Connecting…';
@@ -181,12 +189,12 @@ function connect(c, keep, si) {
   const fail = (s) => {
     if (peer !== mine) return;
     plog('connect-failed', s + (keep ? ' (reconnect ' + tries + ')' : '') + ' [server ' + srv + ']');
-    if (!keep && !heard && srv < last) { const next = srv + 1; clearTimeout(timer); leave(true); return connect(code, false, next); }     // this server did not know the number or was not reachable: the next one
+    if (!keep && !heard && pos < last) { pos++; clearTimeout(timer); leave(true); return connect(code, false, undefined, true); }     // this server did not know the number or was not reachable: the next one
     if (keep && tries < 4) { tries++; leave(true); setTimeout(() => connect(code, true), 2500); return; }
     leave(); show(s);
   };
   let heard = false;                                         // the screen has answered: the server was right
-  let timer = setTimeout(() => fail('neterr'), srv < last ? 9000 : 20000);     // (a shorter wait while another server can still be tried)
+  let timer = setTimeout(() => fail('neterr'), pos < last ? 9000 : 20000);     // (a shorter wait while another server can still be tried)
   peer.on('error', (err) => { clearTimeout(timer); plog('peer-error', err && (err.type || err.message)); fail(err && err.type === 'peer-unavailable' ? 'notfound' : 'neterr'); });
   peer.on('open', () => {
     conn = peer.connect('lectern-' + code, { reliable: true, serialization: 'raw' });
@@ -331,7 +339,7 @@ function fromHash() {
   const m = /^#(\d{6})(?:\.(\d))?$/.exec(location.hash.replace(/\s/g, ''));      // "#123456", or "#123456.1" when the screen had to use the second server
   if (!m) return false;
   history.replaceState(null, '', location.pathname);       // the number does not stay in the address bar
-  connect(m[1], false, Math.min(Number(m[2] || 0), lecternServers().length - 1));
+  connect(m[1], false, Number(m[2] || 0));
   return true;
 }
 window.addEventListener('hashchange', fromHash);           // a second scan while the page is already open

@@ -176,7 +176,14 @@ function installPageGhost(driver) {
   driver.goTo = (i) => {
     if (driver instanceof ScrollViewer || driver.isMedia) return go(i);
     const before = driver.index;
-    if (!V.pending) V.pending = { ghost: pageGhost(driver) };     // keep the first one while a slow page is still drawing
+    if (!V.pending) {
+      // A turn that comes while the previous one is still sliding: end that one at once, so the old page is measured where it really is
+      // (not halfway across the screen, which made the copy start off to the side and flash previous slides)
+      V.content.getAnimations().forEach((an) => an.finish());
+      clearGhosts();
+      V.pending = { ghost: pageGhost(driver) };                  // keep the first one while a slow page is still drawing
+      V.turnAt = performance.now();                              // (for the problem log: how long did this turn take?)
+    }
     go(i);
     if (driver.index === before) V.pending = null;               // nothing changed (clamped at the end)
   };
@@ -208,6 +215,7 @@ function animatePage(d) {
     const dir = idx > V.lastIndex ? 1 : -1;
     const ghost = V.pending && V.pending.ghost;
     if (drawn) {
+      if (V.turnAt) { const ms = Math.round(performance.now() - V.turnAt); V.turnAt = 0; if (ms > 800) logEvent('slow', 'a page turn took ' + ms + ' ms (' + (V.entry ? V.entry.kind : '?') + (V.entry && V.entry.src ? ', from ' + V.entry.src : '') + ')'); }
       if (ghost && V.pageAnim && !prefersReducedMotion()) playPageMove(ghost, dir);
       V.pending = null;
     }

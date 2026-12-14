@@ -26,9 +26,37 @@ function lecternServers() {
   return LECTERN_NET.servers;
 }
 
-// Settings for new peerjs.Peer(...) when server number i is used
+// Settings for new peerjs.Peer(...) when server number i is used.
+// The own relay (TURN) is only offered together with the own server: if that server is away, a dead relay would only make every connection slower.
 function lecternPeerOptions(i) {
   const opt = Object.assign({}, lecternServers()[i] || {});
-  opt.config = { iceServers: LECTERN_NET.ice };
+  const own = !!opt.host && opt.host === LECTERN_NET.servers[0].host;
+  const mine = (u) => [].concat(u.urls).some((x) => String(x).indexOf('31.169.124.79') >= 0);
+  opt.config = { iceServers: LECTERN_NET.ice.filter((s) => own || !mine(s)) };
   return opt;
+}
+
+// Which servers answer right now: a list of server numbers, best first. Lectern's own server gets a quick look (2.5 s, remembered for a minute),
+// so a server that is switched off costs almost nothing instead of making every scan wait for a time-out.
+let lecternProbe = null;
+function lecternOwnAnswers() {
+  const own = LECTERN_NET.servers[0];
+  if (!own || !own.host) return Promise.resolve(false);
+  if (lecternProbe && Date.now() - lecternProbe.at < 60000) return lecternProbe.ok;
+  const ok = new Promise((done) => {
+    const stop = new AbortController();
+    const timer = setTimeout(() => { stop.abort(); done(false); }, 2500);
+    fetch('https://' + own.host + ':' + (own.port || 443) + '/', { mode: 'no-cors', cache: 'no-store', signal: stop.signal })
+      .then(() => { clearTimeout(timer); done(true); }, () => { clearTimeout(timer); done(false); });
+  });
+  lecternProbe = { at: Date.now(), ok };
+  return ok;
+}
+async function lecternAliveServers() {
+  const all = lecternServers();
+  let overridden = false;
+  try { overridden = !!localStorage.getItem('lecternPeer'); } catch (e) { /* the usual list */ }
+  const list = all.map((_, i) => i);
+  if (overridden || all !== LECTERN_NET.servers) return list;                 // a test's own list: no probing
+  return (await lecternOwnAnswers()) ? list : list.filter((i) => i !== 0);
 }

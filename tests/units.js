@@ -66,6 +66,29 @@ const check = (name, ok, note) => { if (!ok) failed++; console.log((ok ? '  ok  
   check('text: zoom keeps the reading place', Math.abs(ratio[0] - ratio[1]) < 0.02, ratio.join(' / '));
   check('text: zoom is applied', String(ratio[2]) === '1.5');
 
+  // Double tap: zoomed in or out → back to 100%; at 100% → closer
+  const taps = await page.evaluate(() => {
+    const out = [];
+    for (const z of [2.5, 0.5, 1, 1.5]) { V.view.zoom = z; doubleTapZoom(300, 300); out.push(V.view.zoom); }
+    return out;
+  });
+  check('double tap: zoomed in or out goes back to 100%, at 100% it zooms in', taps[0] === 1 && taps[1] === 1 && taps[2] === 1.5 && taps[3] === 1, taps.join(' / '));
+
+  // Quick page turns: the copy of the old page starts where the page really is, not halfway across the screen
+  await page.evaluate(() => closeViewer && closeViewer());
+  await page.setInputFiles('#pickFiles', path.join(__dirname, 'fixtures', 'multi-page.pdf'));
+  await page.waitForFunction(() => state.files.some((e) => e.name === 'multi-page.pdf'));
+  await page.evaluate(() => openViewer(state.files.find((e) => e.name === 'multi-page.pdf')));
+  await page.waitForFunction(() => V.driver && V.driver.count === 8, null, { timeout: 15000 });
+  await page.waitForTimeout(800);
+  const starts = [];
+  for (const wait of [30, 90, 300, 20]) {
+    await page.keyboard.press('ArrowRight'); await page.waitForTimeout(wait);
+    starts.push(await page.evaluate(() => { const c = document.querySelector('.page-ghosts > *'); const w = V.stage.parentElement.getBoundingClientRect(); return c ? Math.round(c.getBoundingClientRect().left - w.left) : null; }));
+  }
+  check('quick turns: the old page is never measured off to the side', starts.every((x) => x === null || x < 400), starts.join(' / '));
+  check('quick turns: only one old page on the screen', await page.evaluate(() => document.querySelectorAll('.page-ghosts').length) <= 1);
+
   check('no script errors', errors.length === 0, errors.join(' | '));
   await browser.close(); server.close();
   console.log(failed ? '\n' + failed + ' check(s) failed' : '\nAll unit checks passed');

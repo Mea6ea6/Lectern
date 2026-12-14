@@ -140,7 +140,8 @@ function zoomEnd() {
 }
 function doubleTapZoom(x, y) {
   zoomBegin(x, y);
-  zoomMove((V.view.zoom > 1.05 ? 1 : 1.5) / V.view.zoom);
+  // zoomed in OR out: back to 100%; already at 100%: come closer
+  zoomMove((Math.abs(V.view.zoom - 1) > 0.05 ? 1 : 1.5) / V.view.zoom);
   zoomEnd();
 }
 /* Two fingers are a pinch only when the distance between them really changes. On a touch board a swipe often lands as two contacts

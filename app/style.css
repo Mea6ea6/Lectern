@@ -409,7 +409,7 @@ a.btn { text-decoration: none; }                                  /* a link draw
   background: var(--surface);
   transition: opacity .25s;
 }
-.vbar-top { top: 0; display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; column-gap: 12px; box-shadow: var(--sh-bar-top); }
+.vbar-top { top: 0; display: grid; grid-template-columns: minmax(max-content,1fr) minmax(0,auto) minmax(0,1fr); align-items: center; column-gap: 12px; box-shadow: var(--sh-bar-top); }
 .vbar-bottom { bottom: 0; flex-direction: column; align-items: stretch; gap: 4px; padding-top: 2px; box-shadow: var(--sh-bar-bottom); }
 .vtitle { min-width: 0; text-align: center; font-weight: 600; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -420,7 +420,12 @@ a.btn { text-decoration: none; }                                  /* a link draw
   transition: background .12s, opacity .12s;
 }
 .vbtn:disabled { opacity: .35; }
+.vbtn { white-space: nowrap; flex-shrink: 0; }             /* a button never breaks its text into lines: the bar makes room instead */
 .vbtn-icon { padding: 0; }
+@media (max-width: 900px) {                                    /* a narrow board: Back and Fullscreen keep only their icons (the tips still name them) */
+  .vbar-top .vleft > .vbtn > span { display: none; }
+  .vbar-top .vleft > .vbtn { padding: 0; }
+}
 .vbtn-solid { background: var(--ink); color: var(--on-ink); }
 
 .vcontrols { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
@@ -1330,9 +1335,10 @@ body.large-ui .menu { max-height: calc((100% - var(--bt) - var(--bb) - 24px) / v
 .card .page-thumb, .info-thumb .page-thumb { pointer-events: none; }
 
 /* ---------- Toolbar: groups ---------- */
-.tb-group { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.tb-row { display: flex; align-items: center; gap: 8px; }
+.tb-group { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: 100%; }
+.tb-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }         /* (a group wider than the window wraps its own buttons instead of running off the screen) */
 .tb-end { margin-left: auto; }
+.toolbar.tb-wrapped .tb-end { flex-basis: 100%; margin-left: 0; }                   /* the Open group did not fit in the first row: it gets a whole row of its own (set by toolbarFit in extras.js) */
 .tb-cap {                                         /* the small title of a group of buttons */
   padding-left: 2px; color: var(--ink-soft); font-size: var(--label-size); font-weight: var(--label-weight);
   text-transform: var(--label-case); letter-spacing: var(--label-track);
@@ -1552,6 +1558,7 @@ body.large-ui .menu { max-height: calc((100% - var(--bt) - var(--bb) - 24px) / v
 
 /* ----- "From phone" popup (app/modules/phone.js) ----- */
 .modal-card.phone-dialog { width: min(440px, 100%); }
+.phone-box .modal-actions { justify-content: center; margin-top: 22px; }        /* like every other window: the buttons are centred */
 .phone-box .state { padding: 18px 8px 6px; }
 .ph-qr { width: 232px; padding: 12px; margin: 4px auto 16px; background: #fff; border-radius: var(--r-md); box-shadow: var(--sh-1, 0 2px 10px rgba(0,0,0,.18)); }
 .ph-qr svg { display: block; width: 100%; height: auto; }

@@ -69,13 +69,15 @@ async function phoneStart() {
   const token = PHONE.token;
   if (!navigator.onLine) { logEvent('phone', 'offline'); return phoneShow('offline'); }
   phoneShow('starting');
-  const servers = lecternServers();
+  const order = await lecternAliveServers();            // Lectern's own server first (if it answers), then the public one
+  if (token !== PHONE.token) return;
   let lastErr = null;
-  for (let si = 0; si < servers.length; si++) {         // Lectern's own server first, then the public one
+  for (let k = 0; k < order.length; k++) {
+    const si = order[k];
     for (let i = 0; i < 6; i++) {                       // a code that is taken is replaced by another one
       const code = phoneNewCode();
       try {
-        await phoneListen(code, token, si, si < servers.length - 1 ? 7000 : 12000);
+        await phoneListen(code, token, si, k < order.length - 1 ? 7000 : 12000);
         if (token === PHONE.token) { PHONE.server = si; phoneShow('waiting'); }
         return;
       } catch (err) {
@@ -209,6 +211,8 @@ function phoneOnFileEnd(conn, msg) {
   f.chunks = [];
   const before = state.files.length;
   addFiles([file], false);
+  const made = state.files.find((e) => e.file === file);
+  if (made) made.src = 'phone';                           // (the problem log says where a slow file came from)
   f.state = 'done';
   f.dup = state.files.length === before;                  // the same file was already in the list
   phoneSend(conn, { t: 'ack', id: f.id });

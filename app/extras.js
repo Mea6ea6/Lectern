@@ -261,3 +261,39 @@ function openAbout() {
   openModal(box, { spaceCloses: true, cls: 'about' });
 }
 $('sAbout').onclick = openAbout;
+
+// The home toolbar: when the "Open" group (Choose folder, Add files, From phone) does not fit next to the other groups it drops to a row of its own
+// and starts at the left edge, instead of hanging off the right side of a narrow board.
+(function toolbarFit() {
+  const bar = $('toolbar');
+  if (!bar || !window.ResizeObserver) return;
+  let busy = false;
+  const check = () => {
+    if (busy || bar.hidden) return;
+    busy = true;
+    bar.classList.remove('tb-wrapped');                                     // measure the natural layout first
+    const groups = [...bar.querySelectorAll('.tb-group')].filter((g) => g.offsetParent);
+    const wrapped = groups.length > 1 && groups[groups.length - 1].offsetTop > groups[0].offsetTop + 4;
+    bar.classList.toggle('tb-wrapped', wrapped);
+    requestAnimationFrame(() => { busy = false; });
+  };
+  new ResizeObserver(check).observe(bar);
+  window.addEventListener('resize', check);
+  new MutationObserver(check).observe(bar, { subtree: true, attributes: true, attributeFilter: ['hidden'] });      // a button that appears or disappears (Reopen last folder, From phone)
+  check();
+})();
+
+// For the problem log: moments when the page was stuck for a while (the board feeling "slow"). Only browsers that report long tasks (Chrome, Edge).
+(function watchStalls() {
+  if (!window.PerformanceObserver) return;
+  let n = 0;
+  try {
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        if (e.duration < 500 || n >= 25) continue;
+        n++;
+        logEvent('slow', 'the page was busy for ' + Math.round(e.duration) + ' ms' + (V && V.el && !V.el.hidden ? ' (a file is open)' : ''));
+      }
+    }).observe({ entryTypes: ['longtask'] });
+  } catch (e) { /* this browser does not report them */ }
+})();
