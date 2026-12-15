@@ -103,7 +103,7 @@ const sha = (buf) => crypto.createHash('sha1').update(buf).digest('hex');
     // the line drops while a file is being sent: the phone reconnects by itself, the screen does not ask Allow again, the file arrives whole
     await phone.setInputFiles('#inDocs', [files.mid]);
     await phone.waitForFunction(() => { const li = [...document.querySelectorAll('#list li')].find((l) => l.textContent.includes('dropped-line')); return li && /^(?:[1-9]|[1-4]\d)%$/.test(li.querySelector('.st').textContent); }, null, { timeout: 60000 });
-    await board.evaluate(() => PHONE.conn.close());
+    await board.evaluate(() => PHONE.sessions[0].conn.close());
     await phone.waitForFunction(() => { const li = [...document.querySelectorAll('#list li')].find((l) => l.textContent.includes('dropped-line')); return li && /Sent/.test(li.querySelector('.st').textContent); }, null, { timeout: 90000 });
     check('after a dropped line the phone reconnects and finishes the file', true);
     check('the screen did not ask "Allow" again', !(await board.evaluate(() => document.body.innerText.includes('wants to send files'))));
@@ -117,16 +117,21 @@ const sha = (buf) => crypto.createHash('sha1').update(buf).digest('hex');
     // the phone keeps its own log
     const plog = await phone.evaluate(() => localStorage.getItem('lecternSendLog') || '');
     check('the phone log knows about the connection, the drop and the sent files', /"k":"connected"/.test(plog) && /line-lost/.test(plog) && /"k":"sent"/.test(plog) && !/dropped-line|huge-video|cancel-me/.test(plog));
-    // a second phone while the first is connected
-    const phone2 = await ctx.newPage();
+    // a second phone while the first is connected: it is asked about too, and gets one-time access
+    const phone2 = await ctx.newPage(); await phone2.setViewportSize({ width: 390, height: 780 });
     await phone2.goto(base + '/send/#' + code);
-    await phone2.waitForFunction(() => ['busy', 'notfound'].includes(document.body.dataset.s), null, { timeout: 15000 });
-    check('a second phone is turned away', true, await phone2.evaluate(() => document.body.dataset.s));
-    await phone2.close();
-    // closing the popup ends the session
+    await board.waitForSelector('text=wants to send files', { timeout: 15000 });
+    check('a second phone is asked about too, and the question says which phone it is', /A phone|Pixel|Chrome|Chromium|Linux|Headless/i.test(await board.textContent('.phone-box')));
+    check('the question has a "keep connected" box, off by default', await board.evaluate(() => document.getElementById('phoneKeep') && !document.getElementById('phoneKeep').checked));
+    await board.click('.phone-dialog .btn-primary');
+    await phone2.waitForFunction(() => document.body.dataset.s === 'ready', null, { timeout: 15000 });
+    check('the second phone (one-time) can send', /One-time/i.test(await phone2.evaluate(() => (document.getElementById('stay') || {}).textContent || '')));
+    // closing the popup lets one-time phones go
     await board.keyboard.press('Escape');
     await phone.waitForFunction(() => document.body.dataset.s === 'closed', null, { timeout: 15000 });
-    check('closing the window disconnects the phone', true);
+    await phone2.waitForFunction(() => document.body.dataset.s === 'closed', null, { timeout: 15000 });
+    check('closing the window disconnects one-time phones', true);
+    await phone2.close();
     await shot(phone, 'phone-6-closed');
     // refuse
     await board.click('#btnPhone');
@@ -137,6 +142,38 @@ const sha = (buf) => crypto.createHash('sha1').update(buf).digest('hex');
     await board.click('.phone-dialog .btn:not(.btn-primary)');
     await phone.waitForFunction(() => ['denied', 'closed'].includes(document.body.dataset.s), null, { timeout: 15000 });
     check('"Close" instead of "Allow" keeps the phone out', true, await phone.evaluate(() => document.body.dataset.s));
+    // an admin phone stays when the window is closed and keeps sending in the background
+    await board.click('#btnPhone');
+    await board.waitForSelector('.ph-code'); const code5 = (await board.textContent('.ph-code')).replace(/\D/g, '');
+    const phone5 = await ctx.newPage(); await phone5.setViewportSize({ width: 390, height: 780 });
+    await phone5.goto(base + '/send/#' + code5);
+    await board.waitForSelector('text=wants to send files', { timeout: 15000 });
+    await phone5.fill('#nameIn', 'Igor test phone');
+    await board.waitForSelector('text=Igor test phone wants to send files', { timeout: 10000 });
+    check('the name typed on the phone shows up on the screen at once', true);
+    await board.check('#phoneKeep'); await board.click('.phone-dialog .btn-primary');
+    await phone5.waitForFunction(() => document.body.dataset.s === 'ready', null, { timeout: 15000 });
+    check('an admin phone is told it stays connected', /stays connected/i.test(await phone5.evaluate(() => (document.getElementById('stay') || {}).textContent || '')));
+    await board.keyboard.press('Escape');
+    await board.waitForTimeout(800);
+    check('an admin phone stays after the window is closed (and the header shows it)', await phone5.evaluate(() => document.body.dataset.s) === 'ready' && await board.evaluate(() => { const m = document.getElementById('phoneMark'); return !!m && !m.hidden && /Igor test phone/.test(m.textContent); }));
+    await phone5.setInputFiles('#inDocs', [files.pdf]);
+    await phone5.waitForFunction(() => /Sent/.test((document.querySelector('#list li .st') || {}).textContent || ''), null, { timeout: 30000 });
+    check('the admin phone sends a file while the window is closed', true);
+    // the mark reopens the list; another phone is a guest while the admin stays
+    await board.click('#phoneMark');
+    await board.waitForSelector('.ph-list');
+    check('the mark opens the list of phones', /Igor test phone/.test(await board.textContent('.ph-list')));
+    await board.click('text=Add another phone');
+    await board.waitForSelector('.ph-code');
+    const code5b = (await board.textContent('.ph-code')).replace(/\D/g, '');
+    check('the code stays the same while an admin phone is connected', code5b === code5);
+    await board.keyboard.press('Escape');
+    await board.click('#phoneMark'); await board.click('.ph-off');
+    await phone5.waitForFunction(() => document.body.dataset.s === 'closed', null, { timeout: 15000 });
+    check('"Disconnect" lets the admin phone go', true);
+    await board.keyboard.press('Escape').catch(() => {});
+
     // the screen opened from a flash drive (file://) must work the same
     const flash = await ctx.newPage();
     await flash.goto('file://' + path.join(root, 'Lectern.html')); await flash.waitForTimeout(600);

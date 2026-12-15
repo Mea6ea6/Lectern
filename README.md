@@ -225,6 +225,10 @@ Lectern is static: no build step.
 3. Set **Framework Preset** to *Other*. Leave the build command empty and the output directory at the root.
 4. Deploy. `vercel.json` serves `Lectern.html` at `/`.
 
+## Admin phone
+
+When a phone is allowed, a box asks: *Keep this phone connected*. Ticked, the phone stays when the window is closed and can keep sending files while someone presents (a mark in the header shows it). Not ticked, access is one-time and ends when the window is closed. The screen shows the name typed on the phone and its model.
+
 ## Helper server for "From phone"
 
 "From phone" tries Lectern's own small server first (`server/`, see `server/README.md`: PeerJS mailbox + https + a TURN relay for Wi-Fi that blocks direct lines) and falls back to the free public PeerJS Cloud. The addresses live in one file, `app/modules/net.js`. The server is optional: without it everything still works through PeerJS Cloud.

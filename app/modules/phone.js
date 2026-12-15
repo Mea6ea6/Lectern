@@ -11,15 +11,23 @@
         Each finished file is put together and added to the file list like a file from "Add files".
 
    MESSAGES  (text = JSON, files = raw ArrayBuffer pieces; both go over one channel, in order)
-     phone -> screen   {t:'hello', name}           the phone is here
+     phone -> screen   {t:'hello', name, dev, sid}  the phone is here (name = typed by the person, dev = "Pixel 7 · Chrome · Android 14")
+                       {t:'name', name}            the person typed or changed the name while the question is open
                        {t:'file', id, name, size}  a file starts;  then ArrayBuffer pieces;  then
                        {t:'end', id}               the file is complete
-     screen -> phone   {t:'ok', max, exts}         allowed; the limits the phone should respect
+                       {t:'cancel', id}            the person took a file back
+     screen -> phone   {t:'ok', max, exts, admin}  allowed; the limits the phone should respect; admin = it may stay connected
                        {t:'no'} / {t:'busy'} / {t:'bye'}
-                       {t:'ack', id} / {t:'err', id, why}   a file arrived / was refused ('size' | 'type' | 'many')
+                       {t:'ack', id} / {t:'err', id, why}   a file arrived / was refused ('size' | 'type' | 'many' | 'full')
 
-   SAFETY: the code is random and lives only while this popup is open; one phone at a time; nothing is accepted before "Allow";
-   names are cleaned; only file types Lectern can open are taken; size limit per file.
+   SESSIONS: every phone that says hello is a session. Allow asks: "keep this phone connected?"
+     - a "guest" (box not ticked) has one-time access: it ends when the window is closed or the phone leaves;
+     - an "admin" (box ticked) stays when the window is closed: the phone keeps sending in the background while someone presents,
+       a small mark in the header shows it, and the window can be opened again to see it, add another phone or disconnect it.
+     The code stays alive as long as any admin phone is connected, so other phones can scan it too (their access is one-time).
+
+   SAFETY: the code is random and lives only while the window is open or an admin phone is connected; nothing is accepted before "Allow";
+   names are cleaned; only file types Lectern can open are taken; size limits per file and per visit.
 
    Needs internet on both devices. The phone page lives on the Vercel site, so the flash-drive copy works too (it only needs internet).
    The handshake servers (and the TURN helper) are listed in modules/net.js — nothing else knows about them.
@@ -29,7 +37,8 @@ const PHONE_URL = 'https://lectern-wheat.vercel.app/send/';
 const PHONE_MAX_BYTES = 500 * 1024 * 1024;       // per file
 const PHONE_MAX_FILES = 40;                      // per visit of the popup
 const PHONE_MAX_TOTAL = 1.5 * 1024 * 1024 * 1024;   // all files of one visit together: they are kept in memory
-const PHONE = { server: 0, peer: null, conn: null, code: '', view: '', files: [], phoneName: '', helloTimer: 0, openTimer: 0, token: 0 };
+const PHONE = { server: 0, peer: null, code: '', view: '', sessions: [], token: 0, showQr: false };
+// one session per phone: { conn, label, dev, sid, state: 'hello' | 'allowed', admin, ever, files: [], away: timer }
 
 function phoneNewCode() {
   const n = new Uint32Array(1);
@@ -41,26 +50,61 @@ const phoneSpaced = (code) => code.slice(0, 3) + ' ' + code.slice(3);
 /* ----- Opening and closing ----- */
 function phoneOpen() {
   $('phoneDlg').hidden = false;
-  phoneStart();
+  PHONE.showQr = false;
+  if (PHONE.peer) phoneRefresh();                        // an admin phone keeps the code alive: just show what is going on
+  else phoneStart();
 }
+// The window closes. Guests (one-time access) leave; an admin phone stays in the background, otherwise everything ends.
 function phoneClose() {
-  phoneStop();
   $('phoneDlg').hidden = true;
+  PHONE.showQr = false;
+  PHONE.sessions.filter((x) => !phoneStays(x)).forEach((x) => phoneDrop(x, true));
+  if (!PHONE.sessions.length) phoneStop();
+  phoneMark();
 }
 $('phoneDlg').addEventListener('pointerdown', (e) => { if (e.target === $('phoneDlg')) phoneClose(); });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('phoneDlg').hidden) { e.preventDefault(); e.stopImmediatePropagation(); phoneClose(); }
 }, true);
 
-// Ends the session: tells the phone, closes the mailbox
+const phoneStays = (x) => x.admin && x.state === 'allowed';     // does this phone outlive the window?
+
+// Ends everything: tells every phone, closes the mailbox
 function phoneStop() {
   PHONE.token++;
-  clearTimeout(PHONE.helloTimer); clearTimeout(PHONE.openTimer);
-  try { if (PHONE.conn && PHONE.conn.open) PHONE.conn.send(JSON.stringify({ t: 'bye' })); } catch (e) { /* already gone */ }
+  PHONE.sessions.slice().forEach((x) => phoneDrop(x, true));
   try { if (PHONE.peer) PHONE.peer.destroy(); } catch (e) { /* already gone */ }
-  PHONE.peer = PHONE.conn = null;
-  PHONE.files = [];
-  PHONE.phoneName = ''; PHONE.sid = ''; PHONE.phoneEver = false;
+  PHONE.peer = null; PHONE.code = '';
+  phoneMark();
+}
+
+// One phone leaves the list (and is told, unless it left by itself)
+function phoneDrop(x, tell) {
+  clearTimeout(x.away);
+  try { if (tell && x.conn && x.conn.open) x.conn.send(JSON.stringify({ t: 'bye' })); } catch (e) { /* already gone */ }
+  const conn = x.conn; x.conn = null;
+  try { if (tell && conn) setTimeout(() => conn.close(), 300); } catch (e) { /* gone */ }
+  PHONE.sessions = PHONE.sessions.filter((y) => y !== x);
+}
+
+// The small mark in the header while an admin phone is connected (and a way back into the window)
+function phoneMark() {
+  const live = PHONE.sessions.filter(phoneStays);
+  let pill = document.getElementById('phoneMark');
+  if (!live.length) { if (pill) pill.hidden = true; return; }
+  if (!pill) {
+    pill = h('button', 'link-pill phone-mark');
+    pill.id = 'phoneMark'; pill.type = 'button';
+    pill.append(h('i', 'dot'), h('span', 'lp-text'));
+    pill.onclick = phoneOpen;
+    const status = document.getElementById('status');
+    status.parentNode.insertBefore(pill, status);
+  }
+  pill.hidden = false;
+  const here = live.filter((x) => x.conn);
+  pill.classList.toggle('off', !here.length);
+  pill.querySelector('.lp-text').textContent = live.length === 1 ? (phoneWho(live[0]) + (here.length ? '' : ' (away)')) : live.length + ' phones';
+  pill.title = 'Phones that stay connected: ' + live.map(phoneWho).join(', ') + '. Click to see them.';
 }
 
 /* ----- Getting a code ----- */
@@ -115,98 +159,122 @@ function phoneListen(code, token, si, wait) {
 }
 
 /* ----- A phone connects ----- */
-function phoneOnConnection(conn, token) {
-  if (token !== PHONE.token) { conn.close(); return; }
-  if (PHONE.conn) {                                      // one phone at a time … except the same phone coming back after a drop (same sid): the old line is dead, this one replaces it
-    conn.on('data', (data) => {
-      let m = null; try { m = typeof data === 'string' ? JSON.parse(data) : null; } catch (e) { /* not a hello */ }
-      if (!m || m.t !== 'hello') return;
-      if (m.sid && m.sid === PHONE.sid && PHONE.allowed) {
-        const old = PHONE.conn; PHONE.conn = null; try { old.close(); } catch (e) { /* gone */ }
-        logEvent('phone', 'the same phone came back');
-        phoneOnConnection(conn, token); phoneOnData(conn, data);
-      } else { try { conn.send(JSON.stringify({ t: 'busy' })); } catch (e) { /* fine */ } setTimeout(() => conn.close(), 400); }
-    });
-    return;
-  }
-  PHONE.conn = conn;
-  PHONE.allowed = false;
-  clearTimeout(PHONE.helloTimer);
-  PHONE.helloTimer = setTimeout(() => { if (PHONE.conn === conn && !PHONE.allowed) phoneStart(); }, 20000);   // it never said hello: back to waiting
-  conn.on('data', (data) => phoneOnData(conn, data));
-  conn.on('close', () => {
-    if (PHONE.conn !== conn) return;
-    const had = PHONE.files.length;
-    PHONE.conn = null;
-    PHONE.files.forEach((f) => { if (f.state === 'receiving') { f.state = 'error'; f.why = 'The phone disconnected'; } });
-    if (!$('phoneDlg').hidden && PHONE.peer) phoneShow(had ? 'ended' : 'waiting');
-  });
-}
-
+const phoneClean = (t, max) => String(t || '').replace(/[^\p{L}\p{N} ._()·+-]/gu, '').trim().slice(0, max);
+const phoneWho = (x) => x.label || x.dev || 'A phone';
 function phoneSend(conn, obj) { try { conn.send(JSON.stringify(obj)); } catch (e) { /* the phone left */ } }
 
-function phoneOnData(conn, data) {
-  if (conn !== PHONE.conn) return;
-  if (typeof data !== 'string') return phoneOnPiece(conn, data);
+function phoneOnConnection(conn, token) {
+  if (token !== PHONE.token) { conn.close(); return; }
+  let x = null;                                          // the session, once the phone has said hello
+  const wait = setTimeout(() => { if (!x) try { conn.close(); } catch (e) { /* gone */ } }, 20000);       // never said hello: dropped
+  conn.on('data', (data) => {
+    if (x) return phoneOnData(x, conn, data);
+    let m = null; try { m = typeof data === 'string' ? JSON.parse(data) : null; } catch (e) { /* not a hello */ }
+    if (!m || m.t !== 'hello') return;
+    clearTimeout(wait);
+    x = phoneHello(conn, m);
+  });
+  conn.on('close', () => { clearTimeout(wait); if (x) phoneLeft(x, conn); });
+}
+
+function phoneHello(conn, m) {
+  const sid = String(m.sid || '').slice(0, 24);
+  const label = phoneClean(m.name, 30), dev = phoneClean(m.dev, 60);
+  // the same phone coming back after a drop (same sid): the old line is dead, the new one takes its place and nobody is asked again
+  const back = sid && PHONE.sessions.find((y) => y.sid === sid);
+  if (back) {
+    clearTimeout(back.away);
+    const old = back.conn; back.conn = conn; try { if (old && old !== conn) old.close(); } catch (e) { /* gone */ }
+    back.label = label || back.label; back.dev = dev || back.dev;
+    back.files = back.files.filter((f) => f.why !== 'The phone disconnected');
+    logEvent('phone', 'the same phone came back');
+    if (back.state === 'allowed') { phoneSend(conn, phoneOk(back)); phoneRefresh(); phoneMark(); }
+    else phoneAsk();
+    return back;
+  }
+  const x = { conn, label, dev, sid, state: 'hello', admin: false, ever: false, files: [], away: 0 };
+  PHONE.sessions.push(x);
+  phoneAsk();
+  return x;
+}
+
+const phoneOk = (x) => ({ t: 'ok', max: PHONE_MAX_BYTES, exts: Object.keys(EXT_TO_KIND).concat(SUB_EXT), admin: !!x.admin });
+
+// A question is waiting: the window opens by itself (it may have been closed while an admin phone works in the background)
+function phoneAsk() {
+  $('phoneDlg').hidden = false;
+  phoneRefresh();
+}
+
+// The line of a phone dropped (the phone may come back by itself within a few minutes)
+function phoneLeft(x, conn) {
+  if (x.conn !== conn) return;                           // an older line, already replaced
+  x.conn = null;
+  x.files.forEach((f) => { if (f.state === 'receiving') { f.state = 'error'; f.why = 'The phone disconnected'; f.chunks = []; } });
+  if (x.state !== 'allowed') phoneDrop(x, false);        // never allowed: gone
+  else x.away = setTimeout(() => { phoneDrop(x, false); phoneRefresh(); phoneMark(); if (!PHONE.sessions.length && $('phoneDlg').hidden) phoneStop(); }, x.admin ? 5 * 60000 : 60000);
+  phoneRefresh(); phoneMark();
+}
+
+function phoneOnData(x, conn, data) {
+  if (conn !== x.conn) return;
+  if (typeof data !== 'string') return phoneOnPiece(x, data);
   let msg;
   try { msg = JSON.parse(data); } catch (e) { return; }
   if (!msg || typeof msg !== 'object') return;
-  if (msg.t === 'hello' && !PHONE.allowed && PHONE.view !== 'approve') {
-    PHONE.phoneName = String(msg.name || 'A phone').replace(/[^\p{L}\p{N} ._()-]/gu, '').slice(0, 40) || 'A phone';
-    clearTimeout(PHONE.helloTimer);
-    const sid = String(msg.sid || '').slice(0, 24);
-    if (sid && sid === PHONE.sid && PHONE.phoneEver) { PHONE.files = PHONE.files.filter((f) => f.why !== 'The phone disconnected'); return phoneAllow(); }         // the phone that was allowed a moment ago, back after a dropped connection: no second question, its list stays
-    PHONE.sid = sid; PHONE.files = []; PHONE.phoneEver = false;
-    phoneShow('approve');
-  } else if (PHONE.allowed && msg.t === 'file') phoneOnFileStart(conn, msg);
-  else if (PHONE.allowed && msg.t === 'end') phoneOnFileEnd(conn, msg);
-  else if (PHONE.allowed && msg.t === 'cancel') {                      // the person took a file back on the phone
-    const f = PHONE.files.find((x) => x.id === String(msg.id) && x.state === 'receiving');
-    if (f) { f.state = 'error'; f.why = 'Cancelled on the phone'; f.chunks = []; phoneShow('connected'); }
+  if (msg.t === 'name') { x.label = phoneClean(msg.name, 30); phoneRefresh(); phoneMark(); }
+  else if (x.state !== 'allowed') return;
+  else if (msg.t === 'file') phoneOnFileStart(x, msg);
+  else if (msg.t === 'end') phoneOnFileEnd(x, msg);
+  else if (msg.t === 'cancel') {                          // the person took a file back on the phone
+    const f = x.files.find((y) => y.id === String(msg.id) && y.state === 'receiving');
+    if (f) { f.state = 'error'; f.why = 'Cancelled on the phone'; f.chunks = []; phoneRefresh(); }
   }
 }
 
-function phoneAllow() {
-  if (!PHONE.conn) return;
-  PHONE.allowed = true; PHONE.phoneEver = true;
-  phoneSend(PHONE.conn, { t: 'ok', max: PHONE_MAX_BYTES, exts: Object.keys(EXT_TO_KIND).concat(SUB_EXT) });
-  phoneShow('connected');
+function phoneAllow(x, admin) {
+  if (!x.conn) return;
+  x.state = 'allowed'; x.ever = true; x.admin = !!admin;
+  phoneSend(x.conn, phoneOk(x));
+  PHONE.showQr = false;
+  phoneRefresh(); phoneMark();
 }
 
 /* ----- Files arrive ----- */
 const phoneCleanName = (n) => String(n || 'file').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/^\.+/, '_').slice(-120) || 'file';
+const phoneUsed = () => PHONE.sessions.reduce((n, x) => n + x.files.reduce((m, f) => m + (f.state === 'receiving' || f.state === 'done' ? f.size : 0), 0), 0);     // received files live in memory until the page is reloaded
 
-function phoneOnFileStart(conn, msg) {
+function phoneOnFileStart(x, msg) {
+  const conn = x.conn;
   const name = phoneCleanName(msg.name), size = Number(msg.size), id = String(msg.id || '').slice(0, 20);
-  const refuse = (why, text) => { phoneSend(conn, { t: 'err', id, why }); PHONE.files.push({ id: '', name, state: 'error', why: text, size: 0, got: 0 }); phoneShow('connected'); };
-  if (PHONE.files.filter((f) => f.id).length >= PHONE_MAX_FILES) return refuse('many', 'Too many files this time');
+  const refuse = (why, text) => { phoneSend(conn, { t: 'err', id, why }); x.files.push({ id: '', name, state: 'error', why: text, size: 0, got: 0 }); phoneRefresh(); };
+  if (x.files.filter((f) => f.id).length >= PHONE_MAX_FILES) return refuse('many', 'Too many files this time');
   if (!(size >= 0) || size > PHONE_MAX_BYTES) return refuse('size', 'Too big (the limit is ' + formatSize(PHONE_MAX_BYTES) + ')');
   const ext = getExt(name);
   if (!EXT_TO_KIND[ext] && !SUB_EXT.includes(ext)) return refuse('type', 'Lectern can’t open this type');
-  const used = PHONE.files.reduce((n, f) => n + (f.state === 'receiving' || f.state === 'done' ? f.size : 0), 0);      // received files live in memory until the page is reloaded
-  if (used + size > PHONE_MAX_TOTAL) return refuse('full', 'The screen is full (' + formatSize(PHONE_MAX_TOTAL) + ' per visit)');
-  PHONE.files.forEach((f) => { if (f.state === 'receiving') f.state = 'error'; });             // a new file starts: an unfinished one is dropped
-  PHONE.files.push({ id, name, size, got: 0, chunks: [], state: 'receiving', why: '' });
-  phoneShow('connected');
+  if (phoneUsed() + size > PHONE_MAX_TOTAL) return refuse('full', 'The screen is full (' + formatSize(PHONE_MAX_TOTAL) + ' per visit)');
+  x.files.forEach((f) => { if (f.state === 'receiving') f.state = 'error'; });                // a new file starts: an unfinished one is dropped
+  x.files.push({ id, name, size, got: 0, chunks: [], state: 'receiving', why: '' });
+  phoneRefresh();
 }
 
-function phoneOnPiece(conn, data) {
-  const f = PHONE.files[PHONE.files.length - 1];
+function phoneOnPiece(x, data) {
+  const f = x.files[x.files.length - 1];
   if (!f || f.state !== 'receiving' || !(data instanceof ArrayBuffer)) return;
   f.got += data.byteLength;
   if (f.got > f.size) {                                   // more than announced: stop this file
     f.state = 'error'; f.why = 'Something went wrong'; f.chunks = [];
-    phoneSend(conn, { t: 'err', id: f.id, why: 'size' });
-    return phoneShow('connected');
+    phoneSend(x.conn, { t: 'err', id: f.id, why: 'size' });
+    return phoneRefresh();
   }
   f.chunks.push(data);
   phoneProgress(f);
 }
 
-function phoneOnFileEnd(conn, msg) {
-  const f = PHONE.files.find((x) => x.id === String(msg.id) && x.state === 'receiving');
+function phoneOnFileEnd(x, msg) {
+  const f = x.files.find((y) => y.id === String(msg.id) && y.state === 'receiving');
   if (!f) return;
-  if (f.got !== f.size) { f.state = 'error'; f.why = 'The file did not arrive completely'; f.chunks = []; phoneSend(conn, { t: 'err', id: f.id, why: 'size' }); return phoneShow('connected'); }
+  if (f.got !== f.size) { f.state = 'error'; f.why = 'The file did not arrive completely'; f.chunks = []; phoneSend(x.conn, { t: 'err', id: f.id, why: 'size' }); return phoneRefresh(); }
   const file = new File(f.chunks, f.name, { lastModified: Date.now() });
   f.chunks = [];
   const before = state.files.length;
@@ -215,11 +283,19 @@ function phoneOnFileEnd(conn, msg) {
   if (made) made.src = 'phone';                           // (the problem log says where a slow file came from)
   f.state = 'done';
   f.dup = state.files.length === before;                  // the same file was already in the list
-  phoneSend(conn, { t: 'ack', id: f.id });
-  phoneShow('connected');
+  phoneSend(x.conn, { t: 'ack', id: f.id });
+  phoneRefresh();
 }
 
-/* ----- What the popup shows ----- */
+/* ----- What the window shows ----- */
+// Chooses the view: a question first, then the list of phones, otherwise the code
+function phoneRefresh() {
+  if ($('phoneDlg').hidden) return;
+  if (PHONE.sessions.some((x) => x.state === 'hello')) return phoneShow('approve');
+  if (PHONE.sessions.length && !PHONE.showQr) return phoneShow('connected');
+  phoneShow('waiting');
+}
+
 function phoneShow(view, err) {
   PHONE.view = view;
   const box = h('div', 'phone-box');
@@ -241,11 +317,25 @@ function phoneShow(view, err) {
     const how = h('p', 'ph-sub');
     how.append('Scan the code with the phone camera, or open ', h('b', '', PHONE_URL.replace(/^https:\/\//, '').replace(/\/$/, '')), ' and type the number.');
     box.appendChild(how);
+    if (PHONE.sessions.length) {
+      box.appendChild(h('p', 'ph-sub', 'Another phone gets one-time access: it ends when this window is closed.'));
+      actions.appendChild(phoneButton('Back to the list', 'Show the connected phones', () => { PHONE.showQr = false; phoneRefresh(); }));
+    }
   } else if (view === 'approve') {
-    box.appendChild(stateNode(PHONE.phoneName + ' wants to send files', 'Allow it only if it is your phone. The number on the phone is ' + phoneSpaced(PHONE.code) + '.', { icon: 'i-phone' }));
-    actions.appendChild(phoneButton('Allow', 'Let this phone send files', phoneAllow, true));
-  } else if (view === 'connected' || view === 'ended') {
-    box.appendChild(phoneList(view === 'ended'));
+    const x = PHONE.sessions.find((y) => y.state === 'hello');
+    const sub = [x.label ? x.dev : '', 'The number on the phone is ' + phoneSpaced(PHONE.code) + '.'].filter(Boolean).join('  ·  ');
+    box.appendChild(stateNode(phoneWho(x) + ' wants to send files', 'Allow it only if it is your phone. ' + sub, { icon: 'i-phone' }));
+    const keep = h('label', 'ph-keep');
+    const tick = h('input'); tick.type = 'checkbox'; tick.id = 'phoneKeep';
+    keep.append(tick, h('span', '', 'Keep this phone connected: it can send more files later, while the class goes on'));
+    keep.title = 'Without this, the phone is let go when this window is closed. Others can still scan the code, with one-time access.';
+    box.appendChild(keep);
+    const waiting = PHONE.sessions.filter((y) => y.state === 'hello').length - 1;
+    if (waiting > 0) box.appendChild(h('p', 'ph-sub', waiting + (waiting === 1 ? ' more phone is' : ' more phones are') + ' waiting.'));
+    actions.appendChild(phoneButton('Allow', 'Let this phone send files', () => phoneAllow(x, tick.checked), true));
+  } else if (view === 'connected') {
+    box.appendChild(phoneList());
+    actions.appendChild(phoneButton('Add another phone', 'Show the code for another phone (one-time access)', () => { PHONE.showQr = true; phoneRefresh(); }));
   } else if (view === 'error') {
     const text = err && err.type === 'timeout' ? 'The connection service did not answer. Check the internet and try again.' : 'Could not get a code. Check the internet and try again.';
     box.appendChild(stateNode('Could not start', text, { icon: 'i-phone' }));
@@ -284,26 +374,38 @@ function phoneQr() {
   return wrap;
 }
 
-function phoneList(ended) {
+// Every allowed phone with its files
+function phoneList() {
   const wrap = h('div', 'ph-list');
-  const head = h('div', 'ph-head');
-  head.appendChild(h('span', 'ph-dot' + (ended ? ' off' : '')));
-  head.appendChild(document.createTextNode(ended ? 'Phone disconnected' : PHONE.phoneName + ' connected'));
-  wrap.appendChild(head);
-  if (!PHONE.files.length) wrap.appendChild(h('p', 'ph-sub', 'Choose files on the phone. They will appear here and in the list.'));
-  for (const f of PHONE.files) {
-    const row = h('div', 'ph-row');
-    row.appendChild(h('span', 'ph-name', f.name));
-    const note = f.state === 'done' ? (f.dup ? 'Already in the list' : 'Added') : f.state === 'error' ? f.why : '';
-    if (f.state === 'receiving') {
-      const bar = h('span', 'ph-bar'); bar.appendChild(h('i'));
-      row.appendChild(bar);
-      f.bar = bar.firstChild;
-      phoneProgress(f);
-    } else row.appendChild(h('span', 'ph-note' + (f.state === 'error' ? ' bad' : ''), note));
-    wrap.appendChild(row);
+  for (const x of PHONE.sessions.filter((y) => y.state === 'allowed')) {
+    const head = h('div', 'ph-head');
+    head.appendChild(h('span', 'ph-dot' + (x.conn ? '' : ' off')));
+    const who = h('span', 'ph-who', phoneWho(x) + (x.conn ? ' connected' : ' disconnected'));
+    head.appendChild(who);
+    if (x.label && x.dev) head.appendChild(h('span', 'ph-dev', x.dev));
+    head.appendChild(h('span', 'ph-role', x.admin ? 'stays connected' : 'one-time'));
+    if (x.admin) {
+      const off = h('button', 'ph-off', 'Disconnect');
+      off.type = 'button'; off.title = 'Let this phone go (it can scan again later)';
+      off.onclick = () => { phoneDrop(x, true); if (!PHONE.sessions.length && !PHONE.peer) return; phoneRefresh(); phoneMark(); };
+      head.appendChild(off);
+    }
+    wrap.appendChild(head);
+    if (!x.files.length) wrap.appendChild(h('p', 'ph-sub', 'Choose files on the phone. They will appear here and in the list.'));
+    for (const f of x.files) {
+      const row = h('div', 'ph-row');
+      row.appendChild(h('span', 'ph-name', f.name));
+      const note = f.state === 'done' ? (f.dup ? 'Already in the list' : 'Added') : f.state === 'error' ? f.why : '';
+      if (f.state === 'receiving') {
+        const bar = h('span', 'ph-bar'); bar.appendChild(h('i'));
+        row.appendChild(bar);
+        f.bar = bar.firstChild;
+        phoneProgress(f);
+      } else row.appendChild(h('span', 'ph-note' + (f.state === 'error' ? ' bad' : ''), note));
+      wrap.appendChild(row);
+    }
   }
-  if (PHONE.files.some((f) => f.state === 'done')) wrap.appendChild(h('p', 'ph-sub', 'Files stay in Lectern until the page is reloaded.'));
+  if (PHONE.sessions.some((x) => x.files.some((f) => f.state === 'done'))) wrap.appendChild(h('p', 'ph-sub', 'Files stay in Lectern until the page is reloaded.'));
   return wrap;
 }
 

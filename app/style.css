@@ -1565,7 +1565,14 @@ body.large-ui .menu { max-height: calc((100% - var(--bt) - var(--bb) - 24px) / v
 .ph-code { text-align: center; font-size: 36px; font-weight: 700; letter-spacing: .1em; font-variant-numeric: tabular-nums; }
 .ph-sub { margin: 10px 0 0; color: var(--ink-soft); font-size: 14px; line-height: 1.5; text-align: center; }
 .ph-sub b { color: var(--ink); font-weight: 600; }
-.ph-head { display: flex; align-items: center; gap: 10px; justify-content: center; font-weight: 600; margin: 4px 0 14px; }
+.ph-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; justify-content: flex-start; font-weight: 600; margin: 12px 0 8px; }
+.ph-head:first-child { margin-top: 4px; }
+.ph-who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-dev, .ph-role { color: var(--ink-soft); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.ph-off { font: inherit; font-size: 13px; font-weight: 600; padding: 4px 12px; border: 0; border-radius: 999px; background: var(--surface-2); color: var(--ink); cursor: pointer; box-shadow: var(--sh-1, 0 1px 4px rgba(0,0,0,.15)); }
+.ph-keep { display: flex; gap: 10px; align-items: flex-start; margin: 16px 4px 0; font-size: 14px; line-height: 1.4; cursor: pointer; text-align: left; }
+.ph-keep input { margin-top: 2px; width: 18px; height: 18px; flex: none; accent-color: currentColor; }
+.phone-mark { cursor: pointer; background: none; border: 0; font-family: inherit; }
 .ph-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ink); }
 .ph-dot.off { opacity: .3; }
 .ph-list { max-height: 46vh; overflow: auto; }

@@ -331,7 +331,22 @@ $('btnInstall').onclick = async () => {
   $('btnInstall').hidden = true;
 };
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then((reg) => {
+  /* A new version: the new service worker takes over in the background, but the page already open is still the old one.
+     So we look for updates at the start and whenever the person comes back to the tab; when a new version has taken over,
+     the page reloads by itself if nothing is going on (no files, no phone), otherwise a quiet notice says it is ready. */
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;
+    const busy = (typeof state !== 'undefined' && state.files && state.files.length) || (typeof PHONE !== 'undefined' && PHONE.sessions && PHONE.sessions.length);
+    if (!busy) { reloading = true; location.reload(); return; }
+    showToast('A new version is ready. It starts next time you open Lectern.', 6000);
+  });
+  navigator.serviceWorker.register('sw.js').then((reg) => {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    reg.update().catch(() => {});
+    return navigator.serviceWorker.ready;
+  }).then((reg) => {
     // a few seconds after the start, when the person is already using the app, the big libraries are stored for offline use one by one
     setTimeout(() => { try { reg.active && reg.active.postMessage('fill'); } catch (e) { /* fine */ } }, 8000);
   }).catch(() => { /* works without it, just not offline */ });
