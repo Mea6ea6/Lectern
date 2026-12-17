@@ -193,7 +193,14 @@ function leave(keep) {
   if (!keep) { todo.length = 0; $('list').replaceChildren(); }
 }
 
-const SID = Math.random().toString(36).slice(2, 12);       // tells the screen "this is the same phone" after a drop, so it does not ask Allow again
+// Tells the screen "this is the same phone" after a drop, so it does not ask Allow again. Kept for this tab: a phone that
+// freezes the page in the background may reload it when the person comes back, and the screen must still know it.
+const SID = (() => {
+  try { const k = sessionStorage.getItem('lecternSid'); if (k) return k; } catch (e) { /* no storage: a new one each time */ }
+  const n = Math.random().toString(36).slice(2, 12);
+  try { sessionStorage.setItem('lecternSid', n); } catch (e) { /* fine */ }
+  return n;
+})();
 let tries = 0;                                              // reconnect attempts since the line dropped
 
 let srv = 0;                                                // which handshake server (modules/net.js) this visit uses
@@ -248,6 +255,20 @@ async function connect(c, keep, first, moving) {          // moving = the next s
     conn.on('error', () => { clearTimeout(timer); fail('neterr'); });
   });
 }
+let everReady = false;                                      // the screen has allowed this phone at least once in this visit
+// The person left the browser (to download something, say) and came back: phones freeze pages in the background, so the line
+// may be dead without any warning. Look at it at once and connect again by itself; nobody has to press Allow again.
+function comeBack() {
+  if (document.hidden || !everReady || goodbye || !code) return;
+  const s = document.body.dataset.s;
+  const alive = conn && conn.open && peer && !peer.destroyed && !peer.disconnected;
+  if (s === 'ready' && alive) return;
+  if (s === 'connecting' && alive) return;
+  if (s === 'ready' || s === 'neterr' || s === 'connecting' || s === 'closed') { plog('line-lost', 'came back, reconnecting'); tries = 0; connect(code, true); }
+}
+document.addEventListener('visibilitychange', comeBack);
+addEventListener('pageshow', comeBack);
+addEventListener('online', comeBack);
 let goodbye = false;                                        // the screen said "bye": do not reconnect
 
 function onMessage(data) {
@@ -257,15 +278,16 @@ function onMessage(data) {
     limits = { max: m.max || limits.max, exts: Array.isArray(m.exts) ? m.exts : null };
     if (limits.exts) $('inDocs').accept = limits.exts.map((e) => '.' + e).join(',');
     $('limits').textContent = 'Up to ' + size(limits.max) + ' per file.';
-    goodbye = false; tries = 0;
+    goodbye = false; tries = 0; everReady = true;
+    try { sessionStorage.setItem('lecternLine', JSON.stringify({ code, srv, at: Date.now() })); } catch (e) { /* not remembered */ }
     $('stay').hidden = false;
     $('stay').textContent = m.admin ? 'This phone stays connected: you can send more files later, even while the class goes on.' : 'One-time access: it ends when the window on the screen is closed.';
     plog('connected', m.admin ? 'ok (stays connected)' : 'ok');
     show('ready');
     if (todo.length && !sending) run();                      // files that were waiting when the line dropped go on
-  } else if (m.t === 'no') { plog('denied', ''); leave(); show('denied'); }
+  } else if (m.t === 'no') { try { sessionStorage.removeItem('lecternLine'); } catch (e) { /* fine */ } plog('denied', ''); leave(); show('denied'); }
   else if (m.t === 'busy') { plog('busy', ''); leave(); show('busy'); }
-  else if (m.t === 'bye') { goodbye = true; leave(); show('closed'); }
+  else if (m.t === 'bye') { try { sessionStorage.removeItem('lecternLine'); } catch (e) { /* fine */ } goodbye = true; leave(); show('closed'); }
   else if ((m.t === 'ack' || m.t === 'err') && waiters.has(m.id)) { waiters.get(m.id)(m); waiters.delete(m.id); }
 }
 
@@ -378,7 +400,13 @@ function fromHash() {
 }
 window.addEventListener('hashchange', fromHash);           // a second scan while the page is already open
 if (typeof RTCPeerConnection === 'undefined') show('nosupport');
-else if (!fromHash()) show('code');
+else if (!fromHash()) {
+  // the page was reloaded while connected (a phone may do this when the person comes back to the browser): go back to the same screen
+  let line = null;
+  try { line = JSON.parse(sessionStorage.getItem('lecternLine') || 'null'); } catch (e) { /* nothing remembered */ }
+  if (line && /^\d{6}$/.test(line.code) && Date.now() - line.at < 30 * 60000) connect(line.code, false, Number(line.srv) || 0);
+  else show('code');
+}
 </script>
 </body>
 </html>

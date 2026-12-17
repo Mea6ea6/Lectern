@@ -27,6 +27,20 @@ const check = (name, ok, note) => { if (!ok) failed++; console.log((ok ? '  ok  
   await page.goto('http://localhost:' + server.address().port + '/');
   await page.waitForSelector('#pickFiles', { state: 'attached' });
 
+  // Files are copied into memory, so a drive can be pulled out: the copy is the same file, and a file that cannot be read says why
+  const pinned = await page.evaluate(async () => {
+    const mk = (n, t) => new File([t], n, { lastModified: 5 });
+    addFiles([mk('a.txt', 'hello'), mk('b.txt', 'world')], true);
+    await pinFiles();
+    const e = state.files.find((x) => x.name === 'a.txt');
+    const out = { pinned: e.pinned, same: await e.file.text(), mem: !!e.file._mem, mod: e.file.lastModified, count: state.files.length };
+    state.files = []; render();
+    return out;
+  });
+  check('files are copied into memory and read back the same', pinned.pinned && pinned.same === 'hello' && pinned.mem && pinned.mod === 5 && pinned.count === 2);
+  const msg = await page.evaluate(() => { const err = new Error('The requested file could not be read'); err.name = 'NotReadableError'; return explainError(err, { size: 5 })[0]; });
+  check('a file that can no longer be read says the drive is not available', /can.t be read/.test(msg));
+
   // Timer: three fields; typing digits and the + button change them
   await page.evaluate(() => openTimerDialog());
   await page.waitForSelector('#timerBody input');

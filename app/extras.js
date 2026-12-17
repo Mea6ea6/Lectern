@@ -297,3 +297,27 @@ $('sAbout').onclick = openAbout;
     }).observe({ entryTypes: ['longtask'] });
   } catch (e) { /* this browser does not report them */ }
 })();
+
+// Compact home header: on a phone, a narrow or a short window the toolbar hides behind the ≡ button, so the files start right under one slim row.
+(function compactBar() {
+  const bar = $('homebar'), btn = $('btnMenu'), tb = $('toolbar'), st = $('status');
+  if (!bar || !btn || !tb) return;
+  const mq = window.matchMedia('(max-width: 820px), (max-height: 520px)');
+  const count = document.createElement('span');
+  count.className = 'tb-count';
+  tb.insertBefore(count, tb.firstChild);
+  const sync = () => {
+    bar.classList.toggle('compact', mq.matches);
+    btn.hidden = !mq.matches || tb.hidden;
+    if (!mq.matches || tb.hidden) shut();
+    count.textContent = st ? st.textContent : '';
+  };
+  function shut() { bar.classList.remove('tb-open'); btn.setAttribute('aria-expanded', 'false'); }
+  btn.onclick = (e) => { e.stopPropagation(); const o = !bar.classList.contains('tb-open'); bar.classList.toggle('tb-open', o); btn.setAttribute('aria-expanded', String(o)); };
+  document.addEventListener('click', (e) => { if (bar.classList.contains('tb-open') && !tb.contains(e.target) && !btn.contains(e.target)) shut(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bar.classList.contains('tb-open')) shut(); });
+  (mq.addEventListener ? mq.addEventListener('change', sync) : mq.addListener(sync));
+  new MutationObserver(sync).observe(tb, { attributes: true, attributeFilter: ['hidden'] });
+  if (st) new MutationObserver(sync).observe(st, { childList: true, characterData: true, subtree: true });
+  sync();
+})();

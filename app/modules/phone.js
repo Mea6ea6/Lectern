@@ -180,6 +180,7 @@ function phoneOnConnection(conn, token) {
 function phoneHello(conn, m) {
   const sid = String(m.sid || '').slice(0, 24);
   const label = phoneClean(m.name, 30), dev = phoneClean(m.dev, 60);
+  if (PHONE.sessions.length >= 8 && !(sid && PHONE.sessions.some((y) => y.sid === sid))) { phoneSend(conn, { t: 'busy' }); setTimeout(() => { try { conn.close(); } catch (e) { /* gone */ } }, 300); return null; }     // not an endless list of phones
   // the same phone coming back after a drop (same sid): the old line is dead, the new one takes its place and nobody is asked again
   const back = sid && PHONE.sessions.find((y) => y.sid === sid);
   if (back) {
@@ -212,7 +213,7 @@ function phoneLeft(x, conn) {
   x.conn = null;
   x.files.forEach((f) => { if (f.state === 'receiving') { f.state = 'error'; f.why = 'The phone disconnected'; f.chunks = []; } });
   if (x.state !== 'allowed') phoneDrop(x, false);        // never allowed: gone
-  else x.away = setTimeout(() => { phoneDrop(x, false); phoneRefresh(); phoneMark(); if (!PHONE.sessions.length && $('phoneDlg').hidden) phoneStop(); }, x.admin ? 5 * 60000 : 60000);
+  else x.away = setTimeout(() => { phoneDrop(x, false); phoneRefresh(); phoneMark(); if (!PHONE.sessions.length && $('phoneDlg').hidden) phoneStop(); }, 5 * 60000);       // the person may have left the browser for a while
   phoneRefresh(); phoneMark();
 }
 
@@ -234,6 +235,10 @@ function phoneOnData(x, conn, data) {
 
 function phoneAllow(x, admin) {
   if (!x.conn) return;
+  // the same phone that came back as a new one (its page was reloaded): the old, away entry with the same name and model is replaced
+  for (const y of PHONE.sessions.slice()) {
+    if (y !== x && !y.conn && y.state === 'allowed' && y.dev === x.dev && y.label === x.label) { x.files = y.files.concat(x.files); clearTimeout(y.away); PHONE.sessions = PHONE.sessions.filter((z) => z !== y); }
+  }
   x.state = 'allowed'; x.ever = true; x.admin = !!admin;
   phoneSend(x.conn, phoneOk(x));
   PHONE.showQr = false;
@@ -276,6 +281,7 @@ function phoneOnFileEnd(x, msg) {
   if (!f) return;
   if (f.got !== f.size) { f.state = 'error'; f.why = 'The file did not arrive completely'; f.chunks = []; phoneSend(x.conn, { t: 'err', id: f.id, why: 'size' }); return phoneRefresh(); }
   const file = new File(f.chunks, f.name, { lastModified: Date.now() });
+  file._mem = true;                                       // already in memory
   f.chunks = [];
   const before = state.files.length;
   addFiles([file], false);
@@ -323,11 +329,14 @@ function phoneShow(view, err) {
     }
   } else if (view === 'approve') {
     const x = PHONE.sessions.find((y) => y.state === 'hello');
-    const sub = [x.label ? x.dev : '', 'The number on the phone is ' + phoneSpaced(PHONE.code) + '.'].filter(Boolean).join('  ·  ');
-    box.appendChild(stateNode(phoneWho(x) + ' wants to send files', 'Allow it only if it is your phone. ' + sub, { icon: 'i-phone' }));
-    const keep = h('label', 'ph-keep');
+    box.appendChild(stateNode(phoneWho(x) + ' wants to send files', 'Allow it only if it is your phone.', { icon: 'i-phone' }));
+    const details = h('p', 'ph-sub ph-details');
+    if (x.dev) details.append(h('b', null, x.dev), document.createElement('br'));      // the model, browser and system: so it is clear who is asking
+    details.append('The number on the phone is ' + phoneSpaced(PHONE.code) + '.');
+    box.appendChild(details);
+    const keep = h('label', 'ch-check ph-keep');
     const tick = h('input'); tick.type = 'checkbox'; tick.id = 'phoneKeep';
-    keep.append(tick, h('span', '', 'Keep this phone connected: it can send more files later, while the class goes on'));
+    keep.append(tick, h('span', 'ch-box-mark'), h('span', null, 'Keep this phone connected: it can send more files later, while the class goes on'));
     keep.title = 'Without this, the phone is let go when this window is closed. Others can still scan the code, with one-time access.';
     box.appendChild(keep);
     const waiting = PHONE.sessions.filter((y) => y.state === 'hello').length - 1;
@@ -380,12 +389,13 @@ function phoneList() {
   for (const x of PHONE.sessions.filter((y) => y.state === 'allowed')) {
     const head = h('div', 'ph-head');
     head.appendChild(h('span', 'ph-dot' + (x.conn ? '' : ' off')));
-    const who = h('span', 'ph-who', phoneWho(x) + (x.conn ? ' connected' : ' disconnected'));
+    const who = h('div', 'ph-who');
+    who.appendChild(h('div', 'ph-name-line', phoneWho(x) + (x.conn ? ' connected' : ' disconnected')));
+    const more = [x.label ? x.dev : '', x.admin ? 'stays connected' : 'one-time access'].filter(Boolean).join('  ·  ');
+    who.appendChild(h('div', 'ph-dev', more));
     head.appendChild(who);
-    if (x.label && x.dev) head.appendChild(h('span', 'ph-dev', x.dev));
-    head.appendChild(h('span', 'ph-role', x.admin ? 'stays connected' : 'one-time'));
     if (x.admin) {
-      const off = h('button', 'ph-off', 'Disconnect');
+      const off = h('button', 'btn q-clear-btn', 'Disconnect');
       off.type = 'button'; off.title = 'Let this phone go (it can scan again later)';
       off.onclick = () => { phoneDrop(x, true); if (!PHONE.sessions.length && !PHONE.peer) return; phoneRefresh(); phoneMark(); };
       head.appendChild(off);

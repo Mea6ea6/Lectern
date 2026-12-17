@@ -31,6 +31,8 @@ function explainError(err, entry) {
   if (err && err.friendly) return err.friendly;
   const text = String((err && (err.message || err.name)) || '');
   if (err && err.name === 'PasswordException') return ['This file is password-protected', 'Protected files can’t be opened here. Save an unprotected copy and try again.'];
+  if (err && (err.name === 'NotReadableError' || err.name === 'NotFoundError' || /could not be read|permission problems|file or directory could not be found|state had changed/i.test(text)))
+    return ['The file can’t be read', 'It is read from the drive or folder it came from, and that is not available now. Plug the drive in again and choose the folder once more.'];
   if (entry && entry.size === 0) return ['This file is empty', 'It has no content. It may not have finished copying — copy it again.'];
   if ((err && err.name === 'RangeError') || /memory|allocation|array buffer|too (large|big)/i.test(text))
     return ['This file is too big for this device', 'It needs more memory than is available. Close other tabs and try again, or use a computer.'];

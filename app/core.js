@@ -421,7 +421,7 @@ function addFiles(list, replace) {
       if (seen.has(e.key)) continue;
       seen.add(e.key);
       const prev = old.get(e.key);
-      if (prev) { prev.file = e.file; next.push(prev); } else next.push(e);
+      if (prev) { if (!prev.pinned) prev.file = e.file; next.push(prev); } else next.push(e);
     }
     state.files.filter((e) => !seen.has(e.key)).forEach(releaseEntry);
     state.files = next;
@@ -435,10 +435,56 @@ function addFiles(list, replace) {
   if (replace) state.path = [];
   state.cardsEnter = true;          // the next render lets the cards slide in one after another
   render();
+  setTimeout(pinFiles, 400);        // then copy the files into memory, so the drive can be taken out
 }
 
 function releaseEntry(entry) {
   if (entry.thumbUrl) URL.revokeObjectURL(entry.thumbUrl);
+}
+
+/* ----- Taking the files off the drive ----- */
+// A file chosen from a drive is not copied: the browser reads it from the drive each time it is needed, so after the drive
+// is pulled out the file no longer opens. Here every file is read into memory one after another (small ones first),
+// so that the drive can be removed. Very big files and a full memory are left as they are: they are read from the drive.
+const PIN_BUDGET = Math.min(1.5e9, (navigator.deviceMemory || 4) * 0.2e9);       // how many bytes may be kept (less on small devices)
+const PIN_BIG = 600e6;                                                              // one file above this stays on the drive
+const pinUsed = () => state.files.reduce((n, e) => n + (e.pinned ? e.size : 0), 0);      // what is kept now (files that left the list no longer count)
+
+async function pinOne(entry) {
+  const file = entry.file, parts = [];
+  for (let at = 0; at < file.size; at += 32e6) parts.push(await file.slice(at, at + 32e6).arrayBuffer());   // in pieces: the memory is used once, not twice
+  const copy = new File(parts, file.name, { type: file.type, lastModified: file.lastModified });
+  copy._path = file._path || file.webkitRelativePath || '';
+  copy._mem = true;
+  entry.file = copy;
+  entry.pinned = true;
+}
+
+let pinRunning = false, pinAgain = false;
+async function pinFiles() {
+  if (pinRunning) { pinAgain = true; return; }          // files added meanwhile are picked up after this round
+  pinRunning = true;
+  let done = 0, failed = 0, left = 0;
+  try {
+    do {
+      pinAgain = false;
+      const todo = state.files.filter((e) => !e.pinned && !(e.file && e.file._mem) && !e.pinFailed).sort((a, b) => a.size - b.size);
+      for (const e of todo) {
+        if (!state.files.includes(e) || e.pinned) continue;
+        if (e.size > PIN_BIG || pinUsed() + e.size > PIN_BUDGET) { e.pinFailed = true; left++; continue; }
+        try { await pinOne(e); done++; }
+        catch (err) { e.pinFailed = true; failed++; logEvent('pin', 'could not copy a file into memory: ' + (err && err.name)); }
+        await new Promise((r) => setTimeout(r, 0));      // the page stays alive between files
+      }
+    } while (pinAgain);
+    // the subtitle files are small: the same
+    state.subs = await Promise.all(state.subs.map(async (f) => {
+      if (f._mem || f.size > 5e6) return f;
+      try { const c = new File([await f.arrayBuffer()], f.name, { lastModified: f.lastModified }); c._path = f._path || f.webkitRelativePath || ''; c._mem = true; return c; } catch (e) { return f; }
+    }));
+    if (done && !left && !failed) showToast('All files are loaded into Lectern. You can remove the drive.', 4000);
+    else if (done || left || failed) showToast((left + failed) + (left + failed === 1 ? ' file is' : ' files are') + ' still read from the drive (too big or no room): keep it plugged in.', 6000);
+  } finally { pinRunning = false; }
 }
 
 /* ----- Choosing a folder ----- */

@@ -225,6 +225,10 @@ Lectern is static: no build step.
 3. Set **Framework Preset** to *Other*. Leave the build command empty and the output directory at the root.
 4. Deploy. `vercel.json` serves `Lectern.html` at `/`.
 
+## Taking the drive out
+
+When files are chosen from a drive, Lectern copies them into memory one after another (small ones first) and says *All files are loaded. You can remove the drive.* Files above 600 MB, or beyond the memory Lectern may use, are still read from the drive: the notice says so.
+
 ## Admin phone
 
 When a phone is allowed, a box asks: *Keep this phone connected*. Ticked, the phone stays when the window is closed and can keep sending files while someone presents (a mark in the header shows it). Not ticked, access is one-time and ends when the window is closed. The screen shows the name typed on the phone and its model.
