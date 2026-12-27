@@ -5,7 +5,7 @@
 # Lectern
 
 **A calm, offline file viewer for the classroom.**<br>
-Open presentations, PDFs, documents, spreadsheets, photos, video and more straight from a flash drive, or install it as an app. Nothing to set up. Nothing leaves the computer.
+Open presentations, PDFs, documents, spreadsheets, photos, video and more straight from a flash drive, or install it as an app. Nothing to set up. Your files stay on your computer: the only things that can ever be sent are an anonymous error report and a file you choose to send, and only after you say yes.
 
 <br>
 
@@ -32,7 +32,7 @@ A lecture hall computer is a locked-down machine with whatever office software h
 - **Plug in, double-click, present.** Run `Lectern.html` from a flash drive.
 - **One viewer for everything.** Presentations, PDF, documents, spreadsheets, photos (including iPhone HEIC), video, audio, books, archives, text.
 - **Read-only by design.** You can't accidentally change a student's file.
-- **Private.** Files are read locally in the browser and never uploaded anywhere.
+- **Private.** Files are read locally in the browser and never uploaded anywhere. Two things are optional and off until you agree: anonymous error statistics, and sending a file that would not open (a button on its error page, one file at a time).
 - **Built for touch boards.** Large targets, swipe, an immersive full-screen mode, pen and marker.
 
 ## Features
@@ -192,13 +192,18 @@ For a big room: **More → Large interface** makes the buttons, bars and dialogs
 
 ## From phone: also from a computer, cancel, reconnect
 
-The phone page (`/send/`) also works on a computer: files can be dropped on the page. Every file in the list has a ✕ (a waiting file leaves the line, a file on its way is stopped on the screen too). If the connection drops while sending, the page reconnects by itself, the screen does not ask "Allow" again (same phone, recognised by a random id of that page visit), and the file that was on its way is sent again from the start (three tries). The phone page keeps its own small log (`Save problem log` on the page, no file names inside).
+The phone page (`/send/`) also works on a computer: files can be dropped on the page. Every file in the list has a ✕ (a waiting file leaves the line, a file on its way is stopped on the screen too). If the connection drops while sending, the page reconnects by itself, the screen does not ask "Allow" again (same phone, recognised by a random id of that page visit), and the file that was on its way is sent again from the start (three tries). The phone page keeps its own small log (`Save problem log` on that page, no file names inside; nothing is sent automatically).
 
-## Problem log
+## Problem reports and privacy
 
-If something does not open, does not show, or a preview is missing, **More ▸ Save problem log** writes a small text file (`lectern-log-DATE.txt`). Lectern collects it quietly while it is used (the last 300 events, kept in the browser): script errors, files that failed to load, files that could not be opened or opened slowly, thumbnails that could not be made, From-phone connection problems, and a count of files opened / failed per type. The top of the file says which browser, screen and address type it was.
+Lectern collects problems quietly while it is used (the last 300 events, kept in the browser): script errors, files that failed to load, files that could not be opened or opened slowly, From-phone connection problems, and a count of files opened / failed per type. File names and folder paths are never written (only the type, e.g. `docx`, and the size). `tests/log.js` checks this.
 
-File names and folder paths are never written (only the type, e.g. `docx`, and the size). Nothing is sent anywhere: the person sends the file themselves. `tests/log.js` checks this.
+Nothing leaves the computer unless the person says yes. Two optional things exist, both need internet and both are off by default:
+
+- **Anonymous statistics.** On the first launch Lectern asks once (*Send statistics* / *No thanks*); it can be changed any time in **More ▸ Anonymous statistics**. If yes, when the page is closed one small report is sent with a fixed problem code (see the dictionary `TEL_CODES` in `app/telemetry.js`), the file type (e.g. `pdf`), how many times, up to 30 short log lines with names and paths already cut out, the app version, the browser and system name. Never file names, contents or folders. The core works fully offline either way.
+- **Send this file.** When a file does not open, its error page offers *Send this file to the developer*. It asks once more (*No thanks* / *Send file*) and uploads that one file (up to 4 MB), without its name, only after the press.
+
+The receivers are `api/stat.js` (writes valid reports to the Vercel log; it checks the format and a rate limit) and `api/report.js` (stores a file in a private Vercel Blob store; a daily limit applies). To run them yourself, deploy to Vercel, connect a **private** Blob store (it adds `BLOB_READ_WRITE_TOKEN`) and set the addresses at the top of `app/telemetry.js` (an empty `url` switches the whole feature off). `logDownload()` in the browser console still saves the whole local log as a text file.
 
 ## From phone
 

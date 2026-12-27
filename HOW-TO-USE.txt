@@ -1,8 +1,10 @@
 LECTERN v1.0.0 — offline viewer for the classroom
 ================================================================================
 Opens presentations, PDFs, documents, spreadsheets, photos, video, audio, books
-and archives straight from a flash drive. Nothing to install, no internet, no
-account. Files are only READ — they are never changed, copied or uploaded.
+and archives straight from a flash drive. Nothing to install, no account, works
+without internet. Files are only READ — they are never changed or copied, and never
+uploaded unless you yourself press "Send this file to the developer" on the error
+page of a file that would not open.
 
 THIS FOLDER
   Lectern.html   the page you open (double-click it)
@@ -164,6 +166,12 @@ BROWSERS
   Chrome and Edge (recommended): remember the folder, can install Lectern as an
   app from the web address. Firefox works too, without remembering the folder.
   Use a recent version of the browser. Safari has not been tested.
+
+ANONYMOUS STATISTICS (optional)
+  Lectern asks once whether it may send anonymous error statistics (More → Anonymous statistics
+  changes the answer any time). Only a problem code, the file type (like pdf), the app version, the
+  browser name and a few short technical lines are sent. Never file names, file contents or folders.
+  The default is: nothing is sent.
 
 LICENSES OF THE PARTS INSIDE
   PDF.js (Apache-2.0), docx-preview (Apache-2.0), pptx-preview (ISC), SheetJS

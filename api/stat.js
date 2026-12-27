@@ -3,12 +3,22 @@
 const CODES = new Set(['open-failed', 'slow-open', 'script-error', 'load-failed', 'phone', 'storage', 'pin', 'busy']);
 const KINDS = new Set(['open-failed', 'slow-open', 'error', 'promise', 'load', 'phone', 'storage', 'pin', 'slow']);
 const OK_STR = /^[A-Za-z0-9 .]{1,24}$/;
+// Best-effort limit per address (kept in the memory of the running instance): 30 reports an hour
+const seen = new Map();
+function tooMany(req) {
+  const ip = String(req.headers['x-forwarded-for'] || req.socket && req.socket.remoteAddress || '?').split(',')[0].trim();
+  const now = Date.now(), hits = (seen.get(ip) || []).filter((t) => now - t < 3600e3);
+  hits.push(now); seen.set(ip, hits);
+  if (seen.size > 5000) for (const [k, v] of seen) if (!v.some((t) => now - t < 3600e3)) seen.delete(k);
+  return hits.length > 30;
+}
 module.exports = (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') return res.status(405).end();
+  if (tooMany(req)) return res.status(429).end();
   let b = req.body;
   try { if (typeof b === 'string') b = JSON.parse(b); } catch (e) { return res.status(400).end(); }
   if (!b || typeof b !== 'object' || !Array.isArray(b.e) || b.e.length > 20) return res.status(400).end();
