@@ -572,6 +572,20 @@ function applyLarge(on) {
 }
 applyLarge(loadPref('fv-large', '0') === '1');
 $('sLarge').onclick = () => { const on = !document.body.classList.contains('large-ui'); savePref('fv-large', on ? '1' : '0'); applyLarge(on); };
+// "Lite mode" for slow computers: no frosted glass (the most expensive thing to draw), no animations, flat shadows.
+// Not set yet = decided by the machine: 2 cores or fewer, or 2 GB of memory or less, turns it on by itself (and says so once).
+function liteWanted() {
+  const v = loadPref('fv-lite', 'auto');
+  if (v !== 'auto') return v === '1';
+  return (navigator.hardwareConcurrency || 8) <= 2 || (navigator.deviceMemory || 8) <= 2;
+}
+function applyLite(on) { document.body.classList.toggle('lite', on); $('sLite').setAttribute('aria-pressed', String(on)); }
+applyLite(liteWanted());
+if (loadPref('fv-lite', 'auto') === 'auto' && document.body.classList.contains('lite') && loadPref('fv-lite-told', '0') !== '1') {
+  savePref('fv-lite-told', '1');
+  setTimeout(() => showToast('Lite mode is on for this computer (no glass, no animations). Change it in More', 5000), 1500);
+}
+$('sLite').onclick = () => { const on = !document.body.classList.contains('lite'); savePref('fv-lite', on ? '1' : '0'); applyLite(on); };
 // "Keep place on the drive": remembered pages are also written next to the files (Chrome / Edge, needs a chosen folder)
 function applyDrive(on) { $('sDrive').setAttribute('aria-pressed', String(on)); driveStatus(); }
 applyDrive(loadPref('fv-drive', '0') === '1');

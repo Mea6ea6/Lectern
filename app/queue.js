@@ -41,7 +41,7 @@ function queueToggle(entry) {
   queueChanged();
 }
 const playable = (e) => e.kind === 'video' || e.kind === 'audio';
-const prefersReducedMotion = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const prefersReducedMotion = () => document.body.classList.contains('lite') || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);   // Lite mode counts the same
 function queueChanged() {
   const place = new Map(Q.items.map((it, i) => [it.entry, i]));
   for (const e of state.files) markQueue(e, place.has(e) ? place.get(e) : -1);   // only cards whose place changed are touched

@@ -46,7 +46,9 @@ const check = (name, ok, note) => { if (!ok) failed++; console.log((ok ? '  ok  
   await page.waitForSelector('#timerBody input');
   const inputs = page.locator('#timerBody input');
   check('timer: three fields', await inputs.count() === 3);
-  await inputs.first().click(); await page.waitForTimeout(150);     // (the field selects its digits a moment after the click)
+  await page.waitForFunction(() => document.activeElement === document.querySelectorAll('#timerBody input')[1]);     // (the minutes field takes the focus 60 ms after opening)
+  await inputs.first().click();
+  await page.waitForFunction(() => { const i = document.activeElement; return i && i.selectionEnd > i.selectionStart; });     // (the field selects its digits a moment after the click)
   await page.keyboard.type('12');
   check('timer: typed digits land in the field', (await inputs.first().inputValue()) === '12');
   const values = () => page.evaluate(() => [...document.querySelectorAll('#timerBody .timer-input')].map((i) => i.value).join(':'));
@@ -102,6 +104,20 @@ const check = (name, ok, note) => { if (!ok) failed++; console.log((ok ? '  ok  
   }
   check('quick turns: the old page is never measured off to the side', starts.every((x) => x === null || x < 400), starts.join(' / '));
   check('quick turns: only one old page on the screen', await page.evaluate(() => document.querySelectorAll('.page-ghosts').length) <= 1);
+
+  // anonymous statistics: only fixed codes, a file type, version and browser name — never a file name or message
+  const tel = await page.evaluate(() => {
+    savePref('fv-stats', '1');
+    state.files = [{ name: 'Secret report.docx', size: 5 }];
+    logEvent('open-failed', 'Cannot open Secret report.docx at C:\\Users\\Igor\\x', { ext: 'docx', size: 5, errName: 'Error' });
+    logEvent('open-failed', 'again', { ext: 'docx' });
+    logEvent('promise', 'Secret report.docx broke');
+    const p = JSON.stringify(telPayload()); savePref('fv-stats', '0'); Tel.counts = {};
+    return p;
+  });
+  check('stats: payload has codes, counts, file type, version and browser', /"c":"open-failed","n":2,"x":"docx"/.test(tel) && /"c":"script-error","n":1/.test(tel) && /"v":"1\.0\.0"/.test(tel) && /"b":"/.test(tel), tel);
+  check('stats: payload never holds a file name, a path or a message', !/Secret|report|Users|Igor|again|broke/.test(tel), tel);
+  check('stats: nothing is collected while the answer is not yes', await page.evaluate(() => { logEvent('open-failed', 'x', { ext: 'pdf' }); return Object.keys(Tel.counts).length === 0; }));
 
   check('no script errors', errors.length === 0, errors.join(' | '));
   await browser.close(); server.close();

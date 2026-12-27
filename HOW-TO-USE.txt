@@ -7,14 +7,13 @@ account. Files are only READ — they are never changed, copied or uploaded.
 THIS FOLDER
   Lectern.html   the page you open (double-click it)
   app/           the program and its libraries — do not delete or rename
-  Files/         put your files here (any other folder also works)
-Keep all three together.
+Keep both together. Your files can live anywhere (a folder on the drive, the desktop…).
 
 HOW TO START FROM A FLASH DRIVE
-  1. Copy the whole "Lectern" folder to the drive. Put your files into "Files".
+  1. Copy the whole "Lectern" folder to the drive. Keep your files in any folder you like.
   2. On the classroom computer plug in the drive and double-click "Lectern.html".
      It opens in the browser (Chrome, Edge, Firefox or Safari).
-  3. Press "Choose folder" and pick the "Files" folder (or drag the folder, or
+  3. Press "Choose folder" and pick the folder with your files (or drag the folder, or
      single files, into the window). Once files are shown, "Choose folder"
      and "Add files" are in the "Open" group at the right under the search box,
      apart from the buttons for the open folder.

@@ -151,6 +151,9 @@
           <button class="menu-item" id="sLarge" type="button" aria-pressed="false" title="Bigger buttons and text, easier to read from the back of the room">
             <svg class="icon"><use href="#i-plus"/></svg><span class="grow">Large interface</span><span class="switch"></span>
           </button>
+          <button class="menu-item" id="sLite" type="button" aria-pressed="false" title="For slow computers: no frosted glass, no animations, lighter shadows. Everything works the same">
+            <svg class="icon"><use href="#i-sliders"/></svg><span class="grow">Lite mode</span><span class="switch"></span>
+          </button>
           <button class="menu-item" id="sHints" type="button" aria-pressed="true" title="Show or hide the tips at the bottom of the page">
             <svg class="icon"><use href="#i-info"/></svg><span class="grow">Show tips</span><span class="switch"></span>
           </button>
@@ -165,6 +168,9 @@
           <!-- Only in the copy that runs from a flash drive: the online version is always the newest -->
           <button class="menu-item" id="sOnline" type="button" data-close hidden title="Open the online version in the browser: always the newest, and needs internet">
             <svg class="icon"><use href="#i-globe"/></svg><span class="grow">Open online version</span>
+          </button>
+          <button class="menu-item" id="sStats" type="button" aria-pressed="false" hidden title="Send only the kind of a problem, the app version and the browser name. Never file names or contents">
+            <svg class="icon"><use href="#i-info"/></svg><span class="grow">Anonymous statistics</span><span class="switch"></span>
           </button>
           <button class="menu-item" id="sLog" type="button" data-close title="Save a small text file listing what went wrong (no file names inside). Send it to the developer if something does not open or show">
             <svg class="icon"><use href="#i-save"/></svg><span class="grow">Save problem log</span>
@@ -640,6 +646,7 @@
 <script src="app/viewer-timer.js"></script>
 <script src="app/viewer-input.js"></script>
 <script src="app/extras.js"></script>
+<script src="app/telemetry.js"></script>
 <script src="app/link.js"></script>
 <script src="app/presenter.js"></script>
 <script src="app/companion.js"></script>

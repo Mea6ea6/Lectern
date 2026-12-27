@@ -223,7 +223,7 @@ function openOutside(url) {
 }
 const ABOUT = {
   repo: 'https://github.com/Mea6ea6/Lectern',
-  support: '',            // a link for thanks (Ko-fi, Boosty…); while it is empty the Support button is not shown
+  support: '',            // the donation page, e.g. 'https://github.com/sponsors/Mea6ea6' (needs GitHub Sponsors switched on). While it is empty the Support button is not shown. It only opens the link in the browser, nothing is loaded by itself
 };
 function openAbout() {
   const box = h('div');
@@ -252,9 +252,9 @@ function openAbout() {
   repo.title = 'Open the project page: code, README and the full licence';
   actions.append(close, repo);
   if (ABOUT.support) {
-    const thanks = h('a', 'btn btn-primary', 'Say thanks');
+    const thanks = h('a', 'btn btn-primary', 'Support');
     thanks.href = ABOUT.support; thanks.target = '_blank'; thanks.rel = 'noopener noreferrer';
-    thanks.title = 'Support the author (opens in the browser)';
+    thanks.title = 'Support the author: opens the donation page in the browser';
     actions.appendChild(thanks);
   }
   box.append(head, rows, actions);

@@ -54,6 +54,7 @@ function logEvent(kind, text, extra) {
     if (Log.lines.length > LOG_MAX) Log.lines.splice(0, Log.lines.length - LOG_MAX);
   }
   logSave();
+  if (typeof telNote === 'function') telNote(kind, extra);       // telemetry.js: a code and a file type, if the person said yes
 }
 
 // Counts how many files of each type opened or failed: the failure rate says more than single lines

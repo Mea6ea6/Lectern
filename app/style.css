@@ -1640,3 +1640,21 @@ body.large-ui .menu { max-height: calc((100% - var(--bt) - var(--bb) - 24px) / v
   .homebar:not(.compact) .topbar .search { grid-column: 2; grid-row: 1; }
   .homebar:not(.compact) .topbar .brand { grid-column: 3; grid-row: 1; }
 }
+
+/* ---------- Lite mode (More ▸ Lite mode; on by itself for very small computers) ----------
+   Frosted glass and animation are what slow an old computer down: both are switched off, the look stays the same otherwise. */
+body.lite *, body.lite *::before, body.lite *::after {
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  animation: none !important; transition: none !important; scroll-behavior: auto !important;
+}
+body.lite .popover, body.lite .menu, body.lite .dd-menu, body.lite .modal-card, body.lite .vbar, body.lite .toast, body.lite .resume,
+body.lite .homebar.stuck, body.lite .homebar.compact .toolbar { background-color: var(--surface); background-image: none; }
+body.lite .card, body.lite .btn, body.lite .vbtn, body.lite .search, body.lite .dd-btn { box-shadow: none; }
+body.lite .grid .card { content-visibility: auto; contain-intrinsic-size: auto 260px; }
+
+.tel-text { margin: 10px 0 0; line-height: 1.5; color: var(--ink); }
+.tel-sub { color: var(--ink-soft); font-size: 13px; }
+.tel-list { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 14px; line-height: 1.45; }
+body.lite {                                        /* glass is see-through: in Lite mode every panel is solid */
+  --surface: rgb(var(--surface-rgb)); --surface-2: rgb(var(--surface-2-rgb)); --surface-3: rgb(var(--surface-3-rgb)); --wall-o: 0;
+}

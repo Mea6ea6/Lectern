@@ -70,7 +70,7 @@ A lecture hall computer is a locked-down machine with whatever office software h
 ### From a flash drive
 
 1. Download **[Lectern-v1.0.0.zip](https://github.com/Mea6ea6/Lectern/raw/main/downloads/Lectern-v1.0.0.zip)** and unzip it.
-2. Copy the `Lectern` folder to the drive and put your files into `Files/`.
+2. Copy the `Lectern` folder to the drive. Your files can be in any folder.
 3. Double-click **`Lectern.html`** and press **Choose folder**.
 
 More detail (browsers, Firefox's "upload" question, all shortcuts) is in `HOW-TO-USE.txt` inside the zip.
@@ -152,7 +152,6 @@ make-sw.py              regenerates sw.js with a fresh cache version
 tests/                  `node tests/run.js` runs the self-check page in headless Chromium; sample files are in tests/fixtures
 make-flash.py           builds the flash-drive zip (python3 make-flash.py 1.0.0 --howto)
 vercel.json             hosting configuration
-Files/                  your documents (not committed)
 ```
 
 After changing any file, run `python3 make-sw.py` so installed copies pick up the update. For a release run `python3 make-flash.py X.Y --howto` and put the zip into `downloads/`.
