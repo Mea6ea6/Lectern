@@ -99,7 +99,10 @@ async function openViewer(entry) {
     console.log(err);                                      // for the developer console; the problem log gets its own line from logOpened
     logOpened(entry, false, 0, err);
     const [title, details] = explainError(err, entry);
-    showMessage(title, details, false, entry.file && entry.size ? [['Save a copy', () => saveCopy(entry)]] : null);
+    const acts = [];
+    if (entry.file && entry.size) acts.push(['Save a copy', () => saveCopy(entry)]);
+    if (typeof telFileOK === 'function' && telFileOK(entry)) acts.push(['Send this file to the developer', () => telSendFile(entry)]);
+    showMessage(title, details, false, acts.length ? acts : null);
     updateBar();
   }
 }

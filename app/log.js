@@ -7,7 +7,7 @@
      - files that could not be opened (logEvent from viewer-ui.js) and files that opened slowly,
      - From-phone connection problems.
    The log is kept in this browser (localStorage, the last 300 lines) and in memory when storage is blocked.
-   More ▸ "Save problem log" writes it to a text file that can be sent to the developer.
+   With the person's yes (More ▸ Anonymous statistics) the kinds and short cleaned lines go to the developer (telemetry.js). logDownload() in the console still saves the whole log as a text file.
    Privacy: file NAMES are never written, only the type (pdf, docx…), the size and the error text. Folder paths in error texts are cut. */
 
 const LOG_KEY = 'lecternLog', LOG_MAX = 300, LOG_SLOW_MS = 4000;
@@ -54,7 +54,7 @@ function logEvent(kind, text, extra) {
     if (Log.lines.length > LOG_MAX) Log.lines.splice(0, Log.lines.length - LOG_MAX);
   }
   logSave();
-  if (typeof telNote === 'function') telNote(kind, extra);       // telemetry.js: a code and a file type, if the person said yes
+  if (typeof telNote === 'function') telNote(kind, extra, msg);       // telemetry.js: a code and a file type, if the person said yes
 }
 
 // Counts how many files of each type opened or failed: the failure rate says more than single lines

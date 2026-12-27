@@ -212,9 +212,6 @@ if (location.protocol === 'file:') {
   $('sOnline').onclick = () => openOutside('https://lectern-wheat.vercel.app/');
 }
 
-// More ▸ Save problem log (log.js)
-$('sLog').onclick = () => { logDownload(); showToast('Log saved. Send the file to the developer', 3200); };
-
 // More ▸ About Lectern: who made it, the licence, and a quiet way to say thanks
 // Opens a web address in the browser. A real link click works where window.open is blocked or ignored (an installed app window, some Safari / Firefox settings)
 function openOutside(url) {

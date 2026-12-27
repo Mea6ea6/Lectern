@@ -59,11 +59,8 @@ const check = (name, ok, note) => { if (!ok) failed++; console.log((ok ? '  ok  
   check('the browser and screen are described', /Browser: .*\n.*Screen: \d+x\d+/.test(saved));
   check('same text from logReport() and the saved file (apart from the time)', text.split('\n').length === saved.split('\n').length);
 
-  // 4. the menu item
-  await page.click('#btnSettings');
-  check('More has "Save problem log"', await page.locator('#sLog').isVisible());
-  const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('#sLog')]);
-  check('the menu item saves the file', /^lectern-log-/.test(dl2.suggestedFilename()));
+  // 4. there is no menu button any more: the log travels as anonymous statistics
+  check('More has no "Save problem log" button', await page.locator('#sLog').count() === 0);
 
   // 5. the log is kept after a reload
   await page.reload(); await page.waitForSelector('#pickFiles', { state: 'attached' });

@@ -1,6 +1,7 @@
 // Receives the anonymous statistics sent by Lectern (see app/telemetry.js). It stores nothing itself: a valid report is written to the
 // function log (Vercel ▸ Logs, or the Vercel MCP runtime logs), one JSON line each. Anything that does not match the fixed format is dropped.
-const CODES = new Set(['open-failed', 'slow-open', 'script-error', 'load-failed', 'phone', 'storage', 'pin']);
+const CODES = new Set(['open-failed', 'slow-open', 'script-error', 'load-failed', 'phone', 'storage', 'pin', 'busy']);
+const KINDS = new Set(['open-failed', 'slow-open', 'error', 'promise', 'load', 'phone', 'storage', 'pin', 'slow']);
 const OK_STR = /^[A-Za-z0-9 .]{1,24}$/;
 module.exports = (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -18,6 +19,10 @@ module.exports = (req, res) => {
     if (x.x !== undefined && !/^[a-z0-9]{1,8}$/.test(x.x)) return res.status(400).end();
     e.push({ c: x.c, n: x.n, x: x.x });
   }
-  console.log('LECTERN_STAT ' + JSON.stringify({ v: b.v, b: b.b, os: b.os, lite: b.lite ? 1 : 0, e }));
+  const l = [];
+  for (const x of Array.isArray(b.l) ? b.l.slice(0, 30) : []) {          // short log lines, already cleaned by the app; cut again here
+    if (x && KINDS.has(x.k) && typeof x.m === 'string') l.push({ k: x.k, m: x.m.slice(0, 200) });
+  }
+  console.log('LECTERN_STAT ' + JSON.stringify({ v: b.v, b: b.b, os: b.os, lite: b.lite ? 1 : 0, e, l }));
   res.status(204).end();
 };

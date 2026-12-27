@@ -116,8 +116,24 @@ const check = (name, ok, note) => { if (!ok) failed++; console.log((ok ? '  ok  
     return p;
   });
   check('stats: payload has codes, counts, file type, version and browser', /"c":"open-failed","n":2,"x":"docx"/.test(tel) && /"c":"script-error","n":1/.test(tel) && /"v":"1\.0\.0"/.test(tel) && /"b":"/.test(tel), tel);
-  check('stats: payload never holds a file name, a path or a message', !/Secret|report|Users|Igor|again|broke/.test(tel), tel);
+  check('stats: payload never holds a file name or a path (the short log lines are cleaned)', !/Secret|report|Users|Igor/.test(tel), tel);
+  check('stats: the cleaned log lines travel along', /"l":\[\{"k":"open-failed","m":"Cannot open <file>\.docx at <path>"/.test(tel), tel);
   check('stats: nothing is collected while the answer is not yes', await page.evaluate(() => { logEvent('open-failed', 'x', { ext: 'pdf' }); return Object.keys(Tel.counts).length === 0; }));
+
+  // a file that would not open: offered only when small enough, sent only after the person confirms, without its name
+  const sent = await page.evaluate(async () => {
+    const small = { name: 'Секрет.docx', size: 5, file: new File(['hello'], 'Секрет.docx') }, big = { name: 'a.pdf', size: 9e6, file: small.file };
+    const ok = [telFileOK(small), telFileOK(big)];
+    window.fetch = (u, o) => { window.__sent = { u, h: o.headers, n: o.body.size, name: o.body.name }; return Promise.resolve({ ok: true }); };
+    telSendFile(small);
+    const before = window.__sent || null;
+    document.querySelector('.modal .btn-primary').click();
+    await new Promise((r) => setTimeout(r, 100));
+    return { ok, before, sent: window.__sent };
+  });
+  check('send file: small file offered, big one not', sent.ok[0] === true && sent.ok[1] === false, JSON.stringify(sent.ok));
+  check('send file: nothing leaves before the confirmation', sent.before === null);
+  check('send file: sent once confirmed, with its type and no name in the headers', sent.sent && sent.sent.h['X-Lectern-Ext'] === 'docx' && !/Секрет/.test(JSON.stringify(sent.sent.h)) && sent.sent.n === 5, JSON.stringify(sent.sent));
 
   check('no script errors', errors.length === 0, errors.join(' | '));
   await browser.close(); server.close();
