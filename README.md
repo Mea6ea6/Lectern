@@ -129,6 +129,10 @@ Chrome and Edge give the best experience: they can remember a chosen folder betw
 
 A web page can't see the full path of a chosen folder, so Lectern shows the folder name and file count.
 
+## Tech stack
+
+Plain HTML, CSS and JavaScript with no framework; a service worker and web manifest make it installable as an offline app. Documents are opened by libraries that load on demand (PDF.js, SheetJS, JSZip and others, listed under "Third-party software"), plus Lectern's own compact readers for ODF, RTF and EPUB. Python scripts (`make-sw.py`, `make-flash.py`) build the service worker and the flash-drive zip; `node tests/run.js` runs the self-check in headless Chromium.
+
 ## Project structure
 
 ```
